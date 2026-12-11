@@ -1,17 +1,18 @@
 /**
- * github-db.js — Thư viện lưu trữ dữ liệu trực tiếp trên GitHub REST API
- * Hỗ trợ: UTF-8 tiếng Việt, tự động xử lý xung đột SHA khi nhiều học sinh nộp bài cùng lúc (409 retry),
- * chế độ Demo LocalStorage khi chưa cấu hình GitHub, và bộ phân tích điểm số từ OCR màn hình.
+ * github-db.js — Thư viện dùng GitHub làm kho lưu trữ Đề HTML & Điểm số.
+ * - Tự động nhận diện owner/repo khi chạy trên GitHub Pages.
+ * - Hỗ trợ tải lên / đọc / xóa file đề HTML trong thư mục exams/.
+ * - Tự động xử lý xung đột SHA (HTTP 409) khi nhiều học sinh nộp điểm cùng lúc.
  */
 (function (global) {
-  const LS_CONFIG_KEY = "edusync_gh_config_v1";
-  const SS_CONFIG_KEY = "edusync_gh_session_cfg_v1";
-  const DEMO_PREFIX = "edusync_demo_data_v1_";
+  const LS_CONFIG_KEY = "eduhub_gh_config_v2";
+  const LS_STUDENT_CFG_KEY = "eduhub_student_gh_cfg_v2";
+  const DEMO_PREFIX = "eduhub_demo_v2_";
 
   const DEFAULT_DATA = {
     "data/classes.json": [
-      { id: "cls_10a1", name: "10A1", grade: "10", schoolYear: "2026-2027", note: "Lớp Toán nâng cao", createdAt: new Date().toISOString() },
-      { id: "cls_10a2", name: "10A2", grade: "10", schoolYear: "2026-2027", note: "Lớp cơ bản", createdAt: new Date().toISOString() }
+      { id: "cls_10a1", name: "10A1", grade: "10", schoolYear: "2026-2027", note: "Lớp Toán nâng cao" },
+      { id: "cls_10a2", name: "10A2", grade: "10", schoolYear: "2026-2027", note: "Lớp cơ bản" }
     ],
     "data/students.json": [
       { id: "st_01", code: "HS001", name: "Nguyễn Minh Anh", className: "10A1", note: "" },
@@ -23,50 +24,30 @@
     ],
     "data/assignments.json": [
       {
-        id: "asg_001",
-        title: "Kiểm tra nhanh: Vectơ và Các phép toán",
-        type: "quiz",
-        classes: ["10A1", "10A2"],
-        maxScore: 10,
-        dueDate: "2026-12-25",
-        status: "active",
-        description: "Hoàn thành 4 câu trắc nghiệm bên dưới. Hệ thống tự chấm điểm và gửi kết quả về GitHub.",
-        externalUrl: "",
-        questions: [
-          { q: "Cho hình bình hành $ABCD$. Tổng $\\vec{AB} + \\vec{AD}$ bằng vectơ nào sau đây?", options: ["$\\vec{AC}$", "$\\vec{BD}$", "$\\vec{CA}$", "$\\vec{DB}$"], correct: 0 },
-          { q: "Với ba điểm bất kỳ $A, B, C$, đẳng thức nào sau đây luôn đúng?", options: ["$\\vec{AB} + \\vec{BC} = \\vec{CA}$", "$\\vec{AB} + \\vec{BC} = \\vec{AC}$", "$\\vec{AB} - \\vec{AC} = \\vec{BC}$", "$\\vec{AB} + \\vec{AC} = \\vec{BC}$"], correct: 1 },
-          { q: "Cho $M$ là trung điểm của đoạn thẳng $AB$. Khẳng định nào sau đây đúng?", options: ["$\\vec{MA} + \\vec{MB} = \\vec{0}$", "$\\vec{MA} = \\vec{MB}$", "$\\vec{AM} + \\vec{BM} = \\vec{AB}$", "$\\vec{MA} - \\vec{MB} = \\vec{0}$"], correct: 0 },
-          { q: "Cho tam giác đều $ABC$ cạnh $a$. Độ dài của vectơ $\\vec{AB} - \\vec{AC}$ bằng bao nhiêu?", options: ["$0$", "$2a$", "$a$", "$a\\sqrt{3}$"], correct: 2 }
-        ],
-        createdAt: new Date().toISOString()
-      },
-      {
-        id: "asg_002",
-        title: "Bài tập tương tác / Quét màn hình nộp điểm",
-        type: "external_scan",
+        id: "asg_mau_01",
+        title: "Đề mẫu Toán 10: Vectơ và Các phép toán",
+        fileName: "de-mau-toan-10-vecto.html",
+        filePath: "exams/de-mau-toan-10-vecto.html",
         classes: ["10A1", "10A2"],
         maxScore: 10,
         dueDate: "2026-12-30",
         status: "active",
-        description: "Làm bài tại đường dẫn bên dưới, sau đó chụp hoặc quét màn hình hiển thị điểm số để gửi về app.",
-        externalUrl: "https://www.geogebra.org/",
-        questions: [],
+        description: "Đề trắc nghiệm HTML mẫu gồm 5 câu. Làm xong bấm Nộp bài để tự động gửi điểm về GitHub.",
         createdAt: new Date().toISOString()
       }
     ],
     "data/scores.json": [
       {
-        id: "sc_demo_01",
-        assignmentId: "asg_001",
-        assignmentTitle: "Kiểm tra nhanh: Vectơ và Các phép toán",
+        id: "sc_mau_01",
+        assignmentId: "asg_mau_01",
+        assignmentTitle: "Đề mẫu Toán 10: Vectơ và Các phép toán",
         className: "10A1",
         studentCode: "HS001",
         studentName: "Nguyễn Minh Anh",
         score: 10,
         maxScore: 10,
-        method: "quiz",
-        detail: "Đúng 4/4 câu",
-        ocrText: "",
+        detail: "Đúng 5/5 câu",
+        source: "auto",
         submittedAt: new Date().toISOString()
       }
     ]
@@ -92,30 +73,28 @@
     return new TextDecoder("utf-8").decode(bytes);
   }
 
-  // Đọc cấu hình từ #cfg=... (khi giáo viên chia sẻ link cho học sinh)
+  // Nhận cấu hình từ link giáo viên gửi (#k=...) và lưu ẩn vào trình duyệt học sinh
   function hydrateFromUrlHash() {
     try {
       const hash = window.location.hash || "";
-      const match = hash.match(/cfg=([^&]+)/);
+      const match = hash.match(/(?:k|cfg)=([^&]+)/);
       if (match && match[1]) {
         const jsonStr = fromBase64UTF8(decodeURIComponent(match[1]));
         const parsed = JSON.parse(jsonStr);
         if (parsed && parsed.owner && parsed.repo) {
-          sessionStorage.setItem(SS_CONFIG_KEY, JSON.stringify({
+          localStorage.setItem(LS_STUDENT_CFG_KEY, JSON.stringify({
             owner: parsed.owner.trim(),
             repo: parsed.repo.trim(),
             branch: (parsed.branch || "main").trim(),
             token: (parsed.token || "").trim()
           }));
-          // Xóa hash khỏi thanh địa chỉ để gọn và tránh lộ chuỗi cấu hình trên màn hình
           if (window.history && window.history.replaceState) {
-            const cleanUrl = window.location.pathname + window.location.search;
-            window.history.replaceState(null, "", cleanUrl);
+            window.history.replaceState(null, "", window.location.pathname + window.location.search);
           }
         }
       }
     } catch (err) {
-      console.warn("Không thể đọc cấu hình từ URL hash:", err);
+      console.warn("Không đọc được cấu hình từ link:", err);
     }
   }
 
@@ -123,12 +102,11 @@
 
   function getConfig() {
     const fileCfg = global.APP_CONFIG || {};
-    let lsCfg = {};
-    let ssCfg = {};
-    try { lsCfg = JSON.parse(localStorage.getItem(LS_CONFIG_KEY) || "{}"); } catch (_) {}
-    try { ssCfg = JSON.parse(sessionStorage.getItem(SS_CONFIG_KEY) || "{}"); } catch (_) {}
+    let adminCfg = {};
+    let studentCfg = {};
+    try { adminCfg = JSON.parse(localStorage.getItem(LS_CONFIG_KEY) || "{}"); } catch (_) {}
+    try { studentCfg = JSON.parse(localStorage.getItem(LS_STUDENT_CFG_KEY) || "{}"); } catch (_) {}
 
-    // Tự động nhận diện owner/repo nếu đang chạy trực tiếp trên GitHub Pages (username.github.io/repo)
     let autoOwner = "";
     let autoRepo = "";
     try {
@@ -145,24 +123,24 @@
     } catch (_) {}
 
     return {
-      appName: lsCfg.appName || fileCfg.appName || "EduSync GitHub — Giao Bài & Chấm Điểm",
-      owner: (ssCfg.owner || lsCfg.owner || fileCfg.owner || autoOwner || "").trim(),
-      repo: (ssCfg.repo || lsCfg.repo || fileCfg.repo || autoRepo || "").trim(),
-      branch: (ssCfg.branch || lsCfg.branch || fileCfg.branch || "main").trim(),
-      token: (ssCfg.token || lsCfg.token || fileCfg.token || "").trim(),
-      adminPin: String(lsCfg.adminPin || fileCfg.adminPin || "123456")
+      appName: adminCfg.appName || fileCfg.appName || "EduHub — Giao Bài & Chấm Điểm",
+      owner: (adminCfg.owner || studentCfg.owner || fileCfg.owner || autoOwner || "").trim(),
+      repo: (adminCfg.repo || studentCfg.repo || fileCfg.repo || autoRepo || "").trim(),
+      branch: (adminCfg.branch || studentCfg.branch || fileCfg.branch || "main").trim(),
+      token: (adminCfg.token || studentCfg.token || fileCfg.token || "").trim(),
+      adminPin: String(adminCfg.adminPin || fileCfg.adminPin || "123456")
     };
   }
 
   function saveConfig(cfg) {
-    const current = getConfig();
+    const cur = getConfig();
     const merged = {
-      appName: (cfg.appName !== undefined ? cfg.appName : current.appName).trim(),
-      owner: (cfg.owner !== undefined ? cfg.owner : current.owner).trim(),
-      repo: (cfg.repo !== undefined ? cfg.repo : current.repo).trim(),
-      branch: (cfg.branch !== undefined ? cfg.branch : current.branch || "main").trim(),
-      token: (cfg.token !== undefined ? cfg.token : current.token).trim(),
-      adminPin: String(cfg.adminPin !== undefined && cfg.adminPin !== "" ? cfg.adminPin : current.adminPin)
+      appName: (cfg.appName !== undefined ? cfg.appName : cur.appName).trim(),
+      owner: (cfg.owner !== undefined ? cfg.owner : cur.owner).trim(),
+      repo: (cfg.repo !== undefined ? cfg.repo : cur.repo).trim(),
+      branch: (cfg.branch !== undefined ? cfg.branch : cur.branch || "main").trim(),
+      token: (cfg.token !== undefined ? cfg.token : cur.token).trim(),
+      adminPin: String(cfg.adminPin !== undefined && cfg.adminPin !== "" ? cfg.adminPin : cur.adminPin)
     };
     localStorage.setItem(LS_CONFIG_KEY, JSON.stringify(merged));
     return merged;
@@ -173,12 +151,12 @@
     return Boolean(c.owner && c.repo);
   }
 
-  function canWriteToGitHub(cfg) {
+  function canWrite(cfg) {
     const c = cfg || getConfig();
     return Boolean(c.owner && c.repo && c.token);
   }
 
-  function buildStudentShareUrl(assignmentId, includeToken) {
+  function buildStudentLink(assignmentId = "") {
     const c = getConfig();
     let base = window.location.href.split("#")[0].split("?")[0];
     base = base.replace(/admin\.html$/i, "index.html");
@@ -186,306 +164,248 @@
       if (!base.endsWith("/")) base += "/";
       base += "index.html";
     }
-    const query = assignmentId ? `?asg=${encodeURIComponent(assignmentId)}` : "";
+    const query = assignmentId ? `?de=${encodeURIComponent(assignmentId)}` : "";
     if (!c.owner || !c.repo) return base + query;
-    const payload = {
-      owner: c.owner,
-      repo: c.repo,
-      branch: c.branch || "main"
-    };
-    if (includeToken && c.token) {
-      payload.token = c.token;
-    }
+    const payload = { owner: c.owner, repo: c.repo, branch: c.branch || "main" };
+    if (c.token) payload.token = c.token;
     const encoded = encodeURIComponent(toBase64UTF8(JSON.stringify(payload)));
-    return `${base}${query}#cfg=${encoded}`;
+    return `${base}${query}#k=${encoded}`;
   }
 
-  function getHeaders(token, isWrite) {
-    const headers = {
-      "Accept": "application/vnd.github+json"
-    };
-    if (token) {
-      headers["Authorization"] = `Bearer ${token}`;
-    }
-    if (isWrite) {
-      headers["Content-Type"] = "application/json";
-    }
-    return headers;
+  function headers(token, isWrite) {
+    const h = { "Accept": "application/vnd.github+json" };
+    if (token) h["Authorization"] = `Bearer ${token}`;
+    if (isWrite) h["Content-Type"] = "application/json";
+    return h;
   }
 
-  function readLocalDemo(path, fallback) {
+  function encodePath(path) {
+    return path.split("/").map(encodeURIComponent).join("/");
+  }
+
+  function readDemo(path, fallback) {
     try {
       const raw = localStorage.getItem(DEMO_PREFIX + path);
       if (raw !== null) return JSON.parse(raw);
     } catch (_) {}
-    const def = DEFAULT_DATA[path] !== undefined ? JSON.parse(JSON.stringify(DEFAULT_DATA[path])) : fallback;
-    localStorage.setItem(DEMO_PREFIX + path, JSON.stringify(def));
-    return def;
+    if (DEFAULT_DATA[path] !== undefined) {
+      const cloned = JSON.parse(JSON.stringify(DEFAULT_DATA[path]));
+      localStorage.setItem(DEMO_PREFIX + path, JSON.stringify(cloned));
+      return cloned;
+    }
+    return fallback;
   }
 
-  function writeLocalDemo(path, data) {
-    localStorage.setItem(DEMO_PREFIX + path, JSON.stringify(data));
-    return { mode: "demo", data };
+  function writeDemo(path, value) {
+    localStorage.setItem(DEMO_PREFIX + path, JSON.stringify(value));
   }
 
   async function testConnection(customCfg) {
     const c = customCfg || getConfig();
     if (!c.owner || !c.repo) {
-      return { ok: false, message: "Chưa nhập GitHub Owner hoặc tên Repository." };
+      return { ok: false, message: "Chưa nhập GitHub Username hoặc tên Repository." };
     }
     try {
       const res = await fetch(`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}`, {
-        headers: getHeaders(c.token, false),
+        headers: headers(c.token, false),
         cache: "no-store"
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        return { ok: false, status: res.status, message: err.message || `Lỗi HTTP ${res.status}` };
+        return { ok: false, message: err.message || `Lỗi HTTP ${res.status}` };
       }
-      const repoInfo = await res.json();
-      const canPush = Boolean(c.token && (repoInfo.permissions ? repoInfo.permissions.push : true));
+      const info = await res.json();
+      const writable = Boolean(c.token && (info.permissions ? info.permissions.push : true));
       return {
         ok: true,
-        repo: repoInfo.full_name,
-        private: repoInfo.private,
-        defaultBranch: repoInfo.default_branch,
-        canWrite: canPush,
-        message: canPush
-          ? `Kết nối thành công tới ${repoInfo.full_name} (Có quyền Đọc & Ghi).`
-          : `Kết nối tới ${repoInfo.full_name} thành công (Chỉ Đọc — cần Token có quyền Contents: Write để lưu).`
+        canWrite: writable,
+        message: writable
+          ? `Kết nối thành công tới ${info.full_name} (Đọc & Ghi).`
+          : `Đã thấy ${info.full_name} nhưng Token chưa có quyền Ghi (Contents: Read and write).`
       };
     } catch (e) {
-      return { ok: false, message: "Không thể kết nối tới GitHub API: " + e.message };
+      return { ok: false, message: "Lỗi mạng khi kết nối GitHub: " + e.message };
     }
+  }
+
+  async function readTextWithMeta(path) {
+    const c = getConfig();
+    if (isConfigured(c)) {
+      const url = `https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/${encodePath(path)}?ref=${encodeURIComponent(c.branch)}&_t=${Date.now()}`;
+      try {
+        const res = await fetch(url, { headers: headers(c.token, false), cache: "no-store" });
+        if (res.status === 404) return { text: null, sha: null, source: "not-found" };
+        if (res.ok) {
+          const payload = await res.json();
+          const text = fromBase64UTF8(payload.content || "");
+          return { text, sha: payload.sha, source: "github" };
+        }
+      } catch (_) {}
+
+      // Fallback raw.githubusercontent.com
+      if (!c.token) {
+        try {
+          const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/${encodeURIComponent(c.branch)}/${encodePath(path)}?_t=${Date.now()}`;
+          const r = await fetch(rawUrl, { cache: "no-store" });
+          if (r.ok) return { text: await r.text(), sha: null, source: "raw" };
+        } catch (_) {}
+      }
+    }
+
+    // Fallback: file tĩnh trong repo (GitHub Pages)
+    try {
+      const localRes = await fetch(`./${path}?_t=${Date.now()}`, { cache: "no-store" });
+      if (localRes.ok) return { text: await localRes.text(), sha: null, source: "static" };
+    } catch (_) {}
+
+    // Fallback: LocalStorage demo
+    const demo = readDemo(path, null);
+    if (typeof demo === "string") return { text: demo, sha: null, source: "demo" };
+    return { text: null, sha: null, source: "none" };
   }
 
   async function readJsonWithMeta(path, fallback = []) {
-    const c = getConfig();
-    if (!isConfigured(c)) {
-      return { data: readLocalDemo(path, fallback), sha: null, source: "demo" };
-    }
-
-    const apiUrl = `https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/${path}?ref=${encodeURIComponent(c.branch)}&_t=${Date.now()}`;
-    try {
-      const res = await fetch(apiUrl, {
-        headers: getHeaders(c.token, false),
-        cache: "no-store"
-      });
-      if (res.status === 404) {
-        return { data: fallback, sha: null, source: "github-new" };
-      }
-      if (res.ok) {
-        const payload = await res.json();
-        const decoded = fromBase64UTF8(payload.content || "");
-        const parsed = decoded.trim() ? JSON.parse(decoded) : fallback;
-        // Lưu cache cục bộ phòng khi mất mạng tạm thời
-        writeLocalDemo(path, parsed);
-        return { data: parsed, sha: payload.sha, source: "github" };
-      }
-    } catch (err) {
-      console.warn(`Lỗi đọc GitHub API (${path}), thử raw/local fallback:`, err);
-    }
-
-    // Fallback 1: raw.githubusercontent.com (hữu ích khi repo Public bị rate-limit API đọc không token)
-    if (!c.token) {
+    const meta = await readTextWithMeta(path);
+    if (meta.text !== null) {
       try {
-        const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/${encodeURIComponent(c.branch)}/${path}?_t=${Date.now()}`;
-        const rawRes = await fetch(rawUrl, { cache: "no-store" });
-        if (rawRes.ok) {
-          const parsed = await rawRes.json();
-          writeLocalDemo(path, parsed);
-          return { data: parsed, sha: null, source: "github-raw" };
-        }
+        const parsed = meta.text.trim() ? JSON.parse(meta.text) : fallback;
+        writeDemo(path, parsed);
+        return { data: parsed, sha: meta.sha, source: meta.source };
       } catch (_) {}
     }
-
-    // Fallback 2: file tĩnh tương đối ./data/... (khi chạy trên GitHub Pages cùng repo)
-    try {
-      const localRes = await fetch(`./${path}?_t=${Date.now()}`, { cache: "no-store" });
-      if (localRes.ok) {
-        const parsed = await localRes.json();
-        return { data: parsed, sha: null, source: "static" };
-      }
-    } catch (_) {}
-
-    return { data: readLocalDemo(path, fallback), sha: null, source: "demo" };
+    return { data: readDemo(path, fallback), sha: null, source: "demo" };
   }
 
   async function readJson(path, fallback = []) {
-    const result = await readJsonWithMeta(path, fallback);
-    return result.data;
+    const res = await readJsonWithMeta(path, fallback);
+    return res.data;
   }
 
-  /**
-   * Ghi file JSON lên GitHub.
-   * Nếu truyền updaterFn(currentData) -> nextData, hàm sẽ tự xử lý xung đột SHA (HTTP 409)
-   * bằng cách đọc lại bản mới nhất trên GitHub và gộp dữ liệu trước khi ghi lại (tối đa 5 lần).
-   */
-  async function writeJson(path, dataOrUpdater, commitMessage = "Cập nhật dữ liệu từ EduSync") {
+  async function writeText(path, textContent, commitMessage = "Tải file lên GitHub") {
     const c = getConfig();
-    const isUpdater = typeof dataOrUpdater === "function";
-
-    if (!canWriteToGitHub(c)) {
-      const current = readLocalDemo(path, []);
-      const nextData = isUpdater ? dataOrUpdater(current) : dataOrUpdater;
-      writeLocalDemo(path, nextData);
+    if (!canWrite(c)) {
+      writeDemo(path, textContent);
       return {
         ok: true,
         mode: "demo",
-        data: nextData,
-        message: isConfigured(c)
-          ? "Đã lưu tạm trên trình duyệt (chưa có GitHub Token để đẩy lên GitHub)."
-          : "Đã lưu ở chế độ Demo (LocalStorage)."
+        message: "Đã lưu tạm trên trình duyệt (chưa nhập GitHub Token để đẩy lên GitHub)."
       };
     }
 
-    const apiUrl = `https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/${path}`;
+    const url = `https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/${encodePath(path)}`;
+    const existing = await readTextWithMeta(path);
+    const body = {
+      message: commitMessage,
+      content: toBase64UTF8(textContent),
+      branch: c.branch
+    };
+    if (existing.sha) body.sha = existing.sha;
+
+    const res = await fetch(url, {
+      method: "PUT",
+      headers: headers(c.token, true),
+      body: JSON.stringify(body)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Lỗi ghi file lên GitHub (HTTP ${res.status})`);
+    }
+    writeDemo(path, textContent);
+    return { ok: true, mode: "github", message: "Đã tải trực tiếp lên GitHub!" };
+  }
+
+  async function deleteFile(path, commitMessage = "Xóa file khỏi GitHub") {
+    const c = getConfig();
+    if (!canWrite(c)) {
+      localStorage.removeItem(DEMO_PREFIX + path);
+      return { ok: true, mode: "demo" };
+    }
+    const existing = await readTextWithMeta(path);
+    if (!existing.sha) return { ok: true, mode: "github" };
+
+    const url = `https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/${encodePath(path)}`;
+    const res = await fetch(url, {
+      method: "DELETE",
+      headers: headers(c.token, true),
+      body: JSON.stringify({
+        message: commitMessage,
+        sha: existing.sha,
+        branch: c.branch
+      })
+    });
+    if (!res.ok && res.status !== 404) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Lỗi xóa file (HTTP ${res.status})`);
+    }
+    return { ok: true, mode: "github" };
+  }
+
+  async function writeJson(path, dataOrUpdater, commitMessage = "Cập nhật dữ liệu") {
+    const c = getConfig();
+    const isUpdater = typeof dataOrUpdater === "function";
+
+    if (!canWrite(c)) {
+      const current = readDemo(path, []);
+      const next = isUpdater ? dataOrUpdater(current) : dataOrUpdater;
+      writeDemo(path, next);
+      return {
+        ok: true,
+        mode: "demo",
+        data: next,
+        message: isConfigured(c)
+          ? "Đã lưu tạm (chưa có Token ghi GitHub)."
+          : "Đã lưu ở chế độ Demo cục bộ."
+      };
+    }
+
+    const url = `https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/${encodePath(path)}`;
     const maxAttempts = isUpdater ? 5 : 2;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      // Lấy SHA & dữ liệu mới nhất từ GitHub
       const meta = await readJsonWithMeta(path, []);
-      const nextData = isUpdater ? dataOrUpdater(meta.data) : dataOrUpdater;
-      const contentStr = JSON.stringify(nextData, null, 2);
-
+      const next = isUpdater ? dataOrUpdater(meta.data) : dataOrUpdater;
       const body = {
         message: commitMessage,
-        content: toBase64UTF8(contentStr),
+        content: toBase64UTF8(JSON.stringify(next, null, 2)),
         branch: c.branch
       };
-      if (meta.sha) {
-        body.sha = meta.sha;
-      }
+      if (meta.sha) body.sha = meta.sha;
 
-      const res = await fetch(apiUrl, {
+      const res = await fetch(url, {
         method: "PUT",
-        headers: getHeaders(c.token, true),
+        headers: headers(c.token, true),
         body: JSON.stringify(body)
       });
 
       if (res.ok) {
-        writeLocalDemo(path, nextData);
-        return {
-          ok: true,
-          mode: "github",
-          data: nextData,
-          message: "Đã đồng bộ thành công lên GitHub!"
-        };
+        writeDemo(path, next);
+        return { ok: true, mode: "github", data: next, message: "Đã lưu lên GitHub!" };
       }
-
       if ((res.status === 409 || res.status === 422) && attempt < maxAttempts) {
-        const delay = 300 + Math.floor(Math.random() * 600);
-        await new Promise((r) => setTimeout(r, delay));
+        await new Promise(r => setTimeout(r, 300 + Math.floor(Math.random() * 500)));
         continue;
       }
-
-      const errData = await res.json().catch(() => ({}));
-      throw new Error(errData.message || `Lỗi ghi GitHub (HTTP ${res.status})`);
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Lỗi ghi GitHub (HTTP ${res.status})`);
     }
   }
 
-  async function initRepoFiles() {
-    const files = [
-      "data/classes.json",
-      "data/students.json",
-      "data/assignments.json",
-      "data/scores.json"
-    ];
-    const results = [];
-    for (const path of files) {
-      const meta = await readJsonWithMeta(path, DEFAULT_DATA[path]);
-      if (meta.source === "github-new" || !meta.sha) {
-        await writeJson(path, meta.data, `Khởi tạo ${path}`);
-        results.push(`${path}: đã tạo mới`);
-      } else {
-        results.push(`${path}: đã tồn tại`);
-      }
-    }
-    return results;
-  }
-
-  /**
-   * Trích xuất điểm số thông minh từ văn bản OCR chụp màn hình học sinh.
-   * Nhận diện các định dạng phổ biến: "9.5/10", "8,5 điểm", "Score: 90%", "18/20", "Điểm số: 8.75"...
-   */
-  function extractScoresFromOcrText(rawText, maxScore = 10) {
-    const text = (rawText || "").replace(/\r/g, "\n");
-    const candidates = [];
-    const seen = new Set();
-
-    function addCandidate(value, label, priority) {
-      const rounded = Math.round(value * 100) / 100;
-      if (isNaN(rounded) || rounded < 0 || rounded > Math.max(maxScore, 100)) return;
-      const key = `${rounded}_${label}`;
-      if (seen.has(key)) return;
-      seen.add(key);
-      candidates.push({ value: rounded, label, priority });
-    }
-
-    // 1. Dạng phân số: 8.5/10, 18 / 20, 9,5/10
-    const fracRegex = /(\d{1,3}(?:[.,]\d{1,2})?)\s*\/\s*(\d{1,3}(?:[.,]\d{1,2})?)/g;
-    let m;
-    while ((m = fracRegex.exec(text)) !== null) {
-      const num = parseFloat(m[1].replace(",", "."));
-      const den = parseFloat(m[2].replace(",", "."));
-      if (den > 0 && num <= den) {
-        if (den === maxScore) {
-          addCandidate(num, `${m[1]}/${m[2]}`, 100);
-        } else {
-          const scaled = (num / den) * maxScore;
-          addCandidate(scaled, `${m[1]}/${m[2]} → quy đổi thang ${maxScore}`, 95);
-        }
-      }
-    }
-
-    // 2. Dạng kèm từ khóa: Điểm: 8.5, Score: 9, Kết quả 9.25, Tổng điểm: 8,5
-    const kwRegex = /(?:điểm(?:\s*số)?|diem(?:\s*so)?|score|points?|result|kết\s*quả|ket\s*qua|tổng\s*điểm)\s*[:=\-]?\s*(\d{1,3}(?:[.,]\d{1,2})?)/gi;
-    while ((m = kwRegex.exec(text)) !== null) {
-      const val = parseFloat(m[1].replace(",", "."));
-      if (val <= maxScore) {
-        addCandidate(val, `Từ khóa "${m[0].trim()}"`, 92);
-      } else if (val <= 100 && maxScore === 10) {
-        addCandidate(val / 10, `${val} → quy đổi ${val / 10}/10`, 85);
-      }
-    }
-
-    // 3. Dạng phần trăm: 85%, 92.5 %
-    const pctRegex = /(\d{1,3}(?:[.,]\d{1,2})?)\s*%/g;
-    while ((m = pctRegex.exec(text)) !== null) {
-      const pct = parseFloat(m[1].replace(",", "."));
-      if (pct >= 0 && pct <= 100) {
-        const scaled = (pct / 100) * maxScore;
-        addCandidate(scaled, `${pct}% → ${Math.round(scaled * 100) / 100}/${maxScore}`, 88);
-      }
-    }
-
-    // 4. Các số độc lập hợp lệ (0 -> maxScore)
-    const numRegex = /\b(\d{1,2}(?:[.,]\d{1,2})?)\b/g;
-    while ((m = numRegex.exec(text)) !== null) {
-      const val = parseFloat(m[1].replace(",", "."));
-      if (val >= 0 && val <= maxScore) {
-        addCandidate(val, `Số nhận diện: ${val}`, 50);
-      }
-    }
-
-    candidates.sort((a, b) => b.priority - a.priority);
-    // Loại trùng theo value, giữ mức ưu tiên cao nhất
-    const uniqueByValue = [];
-    const seenVals = new Set();
-    for (const c of candidates) {
-      if (!seenVals.has(c.value)) {
-        seenVals.add(c.value);
-        uniqueByValue.push(c);
-      }
-    }
-    return uniqueByValue.slice(0, 6);
+  function slugifyFileName(rawName) {
+    const clean = (rawName || "de-bai.html")
+      .replace(/\.html?$/i, "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/đ/gi, "d")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    return `${clean || "de-bai"}-${Date.now().toString(36).slice(-4)}.html`;
   }
 
   function formatDateTime(iso) {
     if (!iso) return "";
     try {
-      const d = new Date(iso);
-      return d.toLocaleString("vi-VN", {
+      return new Date(iso).toLocaleString("vi-VN", {
         hour: "2-digit",
         minute: "2-digit",
         day: "2-digit",
@@ -510,37 +430,22 @@
     return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
   }
 
-  function renderMath(el) {
-    if (typeof global.renderMathInElement === "function" && el) {
-      try {
-        global.renderMathInElement(el, {
-          delimiters: [
-            { left: "$$", right: "$$", display: true },
-            { left: "$", right: "$", display: false }
-          ],
-          throwOnError: false
-        });
-      } catch (_) {}
-    }
-  }
-
   global.GitHubDB = {
     getConfig,
     saveConfig,
     isConfigured,
-    canWriteToGitHub,
-    buildStudentShareUrl,
+    canWrite,
+    buildStudentLink,
     testConnection,
+    readTextWithMeta,
     readJson,
     readJsonWithMeta,
+    writeText,
     writeJson,
-    initRepoFiles,
-    extractScoresFromOcrText,
+    deleteFile,
+    slugifyFileName,
     formatDateTime,
     escapeHtml,
-    generateId,
-    renderMath,
-    toBase64UTF8,
-    fromBase64UTF8
+    generateId
   };
 })(window);

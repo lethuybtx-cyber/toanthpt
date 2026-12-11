@@ -1,30 +1,15 @@
 [
   {
-    "id": "sc_demo_01",
-    "assignmentId": "asg_001",
-    "assignmentTitle": "Kiểm tra nhanh: Vectơ và Các phép toán",
+    "id": "sc_mau_01",
+    "assignmentId": "asg_mau_01",
+    "assignmentTitle": "Đề mẫu Toán 10: Vectơ và Các phép toán",
     "className": "10A1",
     "studentCode": "HS001",
     "studentName": "Nguyễn Minh Anh",
     "score": 10,
     "maxScore": 10,
-    "method": "quiz",
-    "detail": "Đúng 4/4 câu",
-    "ocrText": "",
-    "submittedAt": "2026-12-11T07:20:00Z"
-  },
-  {
-    "id": "sc_demo_02",
-    "assignmentId": "asg_001",
-    "assignmentTitle": "Kiểm tra nhanh: Vectơ và Các phép toán",
-    "className": "10A1",
-    "studentCode": "HS002",
-    "studentName": "Trần Quốc Bảo",
-    "score": 7.5,
-    "maxScore": 10,
-    "method": "screen_ocr",
-    "detail": "Quét màn hình (OCR)",
-    "ocrText": "Điểm: 7.5/10",
-    "submittedAt": "2026-12-11T07:25:00Z"
+    "detail": "Đúng 5/5 câu",
+    "source": "auto",
+    "submittedAt": "2026-12-11T08:15:00Z"
   }
 ]
