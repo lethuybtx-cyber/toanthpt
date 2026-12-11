@@ -1,0 +1,1087 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Học Sinh — Làm Bài & Quét Điểm Gửi Về App</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- KaTeX hiển thị công thức Toán -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <!-- OCR Tesseract.js đọc điểm từ màn hình -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <!-- QRCode.js tạo mã QR phiếu điểm -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <!-- Cấu hình & thư viện GitHub -->
+  <script src="./config.js"></script>
+  <script src="./github-db.js"></script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .option-card input:checked + div {
+      border-color: #2563eb;
+      background-color: #eff6ff;
+      color: #1e40af;
+      font-weight: 600;
+    }
+    .glass-header {
+      background: linear-gradient(135deg, #1d4ed8 0%, #0f172a 100%);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="glass-header text-white shadow-lg sticky top-0 z-30">
+    <div class="max-w-5xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center font-bold text-lg border border-white/20">
+          HS
+        </div>
+        <div>
+          <h1 id="appTitle" class="font-bold text-base sm:text-lg leading-tight">Cổng Học Sinh — Làm Bài & Nộp Điểm</h1>
+          <p class="text-xs text-blue-200" id="repoBadge">Đang tải cấu hình...</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="syncModeBadge" class="text-xs px-2.5 py-1 rounded-full bg-white/15 border border-white/20">
+          Đang kiểm tra...
+        </span>
+        <button onclick="refreshAllData()" class="text-xs px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 transition font-medium border border-white/20">
+          ↻ Làm mới
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-5xl w-full mx-auto px-4 py-6 flex-1 space-y-6">
+
+    <!-- Toast Notification -->
+    <div id="toastBox" class="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm"></div>
+
+    <!-- Step 1: Chọn Lớp & Học sinh -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div class="flex items-center gap-2">
+          <span class="w-7 h-7 rounded-full bg-blue-600 text-white text-sm font-bold flex items-center justify-center">1</span>
+          <h2 class="font-bold text-slate-900 text-base">Thông tin học sinh</h2>
+        </div>
+        <span id="studentStatusText" class="text-xs text-slate-500">Chọn lớp và tên của em để bắt đầu</span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Lớp học</label>
+          <select id="classSelect" onchange="onClassChange()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+            <option value="">-- Chọn lớp --</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Họ và tên (trong danh sách)</label>
+          <select id="studentSelect" onchange="onStudentChange()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+            <option value="">-- Chọn tên học sinh --</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Hoặc nhập họ tên (nếu chưa có trong DS)</label>
+          <input id="customNameInput" type="text" oninput="onCustomNameInput()" placeholder="VD: Nguyễn Văn A" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Navigation Pills for Student -->
+    <div id="studentNav" class="flex flex-wrap gap-2">
+      <button id="navBtnAssignments" onclick="switchView('assignments')" class="px-4 py-2 rounded-xl text-sm font-semibold bg-blue-600 text-white shadow-sm transition">
+        📚 Bài tập được giao
+      </button>
+      <button id="navBtnQuickScan" onclick="openQuickScreenScan()" class="px-4 py-2 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 transition">
+        📷 Quét màn hình gửi điểm nhanh
+      </button>
+      <button id="navBtnHistory" onclick="switchView('history')" class="px-4 py-2 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 transition">
+        🏆 Lịch sử điểm của em
+      </button>
+    </div>
+
+    <!-- VIEW: Danh sách bài tập -->
+    <section id="viewAssignments" class="space-y-4">
+      <div id="assignmentsList" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="col-span-full bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-slate-500 text-sm">
+          Đang tải danh sách bài tập từ GitHub...
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW: Làm bài trắc nghiệm trực tiếp -->
+    <section id="viewQuiz" class="hidden space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <div class="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-100">
+          <div>
+            <button onclick="switchView('assignments')" class="text-xs font-semibold text-blue-600 hover:underline mb-1 inline-block">← Quay lại danh sách bài</button>
+            <h2 id="quizTitle" class="text-xl font-bold text-slate-900">Tiêu đề bài tập</h2>
+            <p id="quizDesc" class="text-sm text-slate-600 mt-1"></p>
+          </div>
+          <div class="text-right">
+            <span id="quizProgressBadge" class="inline-block px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold">0/0 câu</span>
+            <p id="quizMaxScoreText" class="text-xs text-slate-500 mt-1">Thang điểm: 10</p>
+          </div>
+        </div>
+
+        <div id="quizQuestionsContainer" class="divide-y divide-slate-100 mt-2"></div>
+
+        <div id="quizSubmitBar" class="pt-5 mt-5 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <p class="text-xs text-slate-500">Kiểm tra kỹ các câu đã chọn trước khi bấm nộp bài.</p>
+          <button id="btnSubmitQuiz" onclick="submitQuiz()" class="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md transition">
+            ✅ Nộp bài & Gửi điểm
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW: Quét màn hình học sinh đọc điểm OCR & gửi về app -->
+    <section id="viewScan" class="hidden space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-5">
+        <div class="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-100">
+          <div>
+            <button onclick="stopCamera(); switchView('assignments')" class="text-xs font-semibold text-blue-600 hover:underline mb-1 inline-block">← Quay lại danh sách bài</button>
+            <h2 id="scanTitle" class="text-xl font-bold text-slate-900">Quét màn hình điểm số gửi về app</h2>
+            <p id="scanDesc" class="text-sm text-slate-600 mt-1">Chụp màn hình, mở camera hoặc tải ảnh có hiển thị điểm số. Hệ thống AI OCR sẽ tự động đọc điểm để gửi về giáo viên.</p>
+          </div>
+          <a id="scanExternalLink" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-4 py-2 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 text-xs font-bold transition">
+            🔗 Mở trang làm bài ↗
+          </a>
+        </div>
+
+        <!-- Chọn bài tập (khi mở chế độ quét nhanh) -->
+        <div id="scanAssignmentPickerWrap" class="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Bài tập cần nộp điểm</label>
+            <select id="scanAssignmentSelect" onchange="onScanAssignmentChange()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Thang điểm tối đa</label>
+            <input id="scanMaxScoreInput" type="number" step="0.5" min="1" value="10" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white" />
+          </div>
+        </div>
+
+        <!-- 3 Nút nguồn quét màn hình -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <button onclick="captureDesktopScreen()" class="flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm shadow-sm transition">
+            🖥️ Chụp màn hình máy tính
+          </button>
+          <button onclick="startCamera()" class="flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-sm transition">
+            📷 Mở Camera quét màn hình
+          </button>
+          <label class="flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-semibold text-sm shadow-sm transition cursor-pointer">
+            🖼️ Tải ảnh màn hình
+            <input id="scanFileInput" type="file" accept="image/*" class="hidden" onchange="onScanFileSelected(event)" />
+          </label>
+        </div>
+
+        <!-- Camera Live Area -->
+        <div id="cameraArea" class="hidden space-y-3 bg-slate-900 p-4 rounded-2xl text-white">
+          <div class="relative rounded-xl overflow-hidden bg-black max-h-96 flex items-center justify-center">
+            <video id="cameraVideo" autoplay playsinline class="w-full max-h-96 object-contain"></video>
+            <div class="pointer-events-none absolute inset-6 border-2 border-emerald-400/80 rounded-xl"></div>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-xs text-slate-300">Đưa vùng hiển thị điểm số trên màn hình vào khung xanh rồi bấm Chụp & Quét.</p>
+            <div class="flex gap-2">
+              <button onclick="snapCameraAndScan()" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 font-bold text-sm text-white">
+                📸 Chụp & Đọc điểm (OCR)
+              </button>
+              <button onclick="stopCamera()" class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-sm">
+                Đóng camera
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Preview & OCR Result -->
+        <div id="scanPreviewArea" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+          <div class="space-y-2">
+            <p class="text-xs font-semibold text-slate-500 uppercase">Ảnh màn hình đã chụp</p>
+            <canvas id="scanCanvas" class="w-full rounded-xl border border-slate-200 bg-slate-100 max-h-80 object-contain"></canvas>
+          </div>
+
+          <div class="space-y-4 bg-slate-50 rounded-2xl p-4 border border-slate-200">
+            <div id="ocrProgressWrap" class="hidden space-y-1.5">
+              <div class="flex justify-between text-xs font-semibold text-blue-700">
+                <span id="ocrStatusLabel">Đang phân tích điểm số từ ảnh màn hình...</span>
+                <span id="ocrPercentLabel">0%</span>
+              </div>
+              <div class="w-full bg-blue-100 rounded-full h-2 overflow-hidden">
+                <div id="ocrProgressBar" class="bg-blue-600 h-2 rounded-full transition-all duration-200" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div>
+              <p class="text-xs font-semibold text-slate-600 uppercase mb-2">Điểm nhận diện tự động (bấm để chọn)</p>
+              <div id="ocrCandidatesBox" class="flex flex-wrap gap-2">
+                <span class="text-xs text-slate-400">Chưa có kết quả quét.</span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Điểm xác nhận</label>
+                <input id="scanConfirmedScore" type="number" step="0.01" min="0" placeholder="VD: 9.5" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-lg font-bold text-blue-700 bg-white focus:ring-2 focus:ring-blue-500 outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Ghi chú thêm</label>
+                <input id="scanNoteInput" type="text" placeholder="VD: Đúng 19/20 câu" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:ring-2 focus:ring-blue-500 outline-none" />
+              </div>
+            </div>
+
+            <details class="text-xs text-slate-500">
+              <summary class="cursor-pointer font-semibold hover:text-slate-700">Xem văn bản OCR đọc được</summary>
+              <pre id="ocrRawText" class="mt-2 p-2.5 rounded-lg bg-white border border-slate-200 whitespace-pre-wrap max-h-32 overflow-y-auto font-mono text-[11px]"></pre>
+            </details>
+
+            <button id="btnSubmitScannedScore" onclick="submitScannedScore()" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md transition">
+              🚀 Gửi điểm lên hệ thống
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW: Phiếu điểm & Mã QR Kết Quả (hiển thị sau khi nộp thành công) -->
+    <section id="viewResultCard" class="hidden">
+      <div class="bg-white rounded-2xl shadow-md border-2 border-emerald-200 p-6 max-w-xl mx-auto text-center space-y-4">
+        <div class="w-14 h-14 mx-auto rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-2xl">
+          ✓
+        </div>
+        <div>
+          <h2 class="text-xl font-bold text-slate-900">Hoàn thành nộp điểm!</h2>
+          <p id="resultSyncMessage" class="text-sm text-emerald-700 font-medium mt-1"></p>
+        </div>
+
+        <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200 text-left space-y-1.5 text-sm">
+          <div class="flex justify-between"><span class="text-slate-500">Học sinh:</span><strong id="resStudentName"></strong></div>
+          <div class="flex justify-between"><span class="text-slate-500">Lớp:</span><strong id="resClassName"></strong></div>
+          <div class="flex justify-between"><span class="text-slate-500">Bài tập:</span><strong id="resAssignmentTitle" class="text-right max-w-[65%]"></strong></div>
+          <div class="flex justify-between"><span class="text-slate-500">Chi tiết:</span><span id="resDetail"></span></div>
+          <div class="flex justify-between items-center pt-2 border-t border-slate-200">
+            <span class="text-slate-600 font-semibold">Điểm số:</span>
+            <span id="resScoreBig" class="text-3xl font-extrabold text-blue-700"></span>
+          </div>
+        </div>
+
+        <div class="pt-2">
+          <p class="text-xs font-semibold text-slate-600 mb-2">Mã QR Phiếu Điểm (Giáo viên có thể quét trực tiếp màn hình này)</p>
+          <div id="resultQrContainer" class="inline-block p-3 bg-white rounded-xl border border-slate-200 shadow-sm"></div>
+        </div>
+
+        <div class="flex flex-wrap justify-center gap-3 pt-2">
+          <button onclick="switchView('assignments')" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm">
+            Về danh sách bài tập
+          </button>
+          <button onclick="switchView('history')" class="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm">
+            Xem lịch sử điểm
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW: Lịch sử điểm của học sinh -->
+    <section id="viewHistory" class="hidden">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="font-bold text-slate-900 text-base">Lịch sử điểm đã nộp</h2>
+          <span id="historyCountBadge" class="text-xs px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 font-semibold">0 lượt</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+              <tr>
+                <th class="py-3 px-3">Bài tập</th>
+                <th class="py-3 px-3 text-center">Điểm</th>
+                <th class="py-3 px-3">Hình thức</th>
+                <th class="py-3 px-3">Thời gian</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="text-center text-xs text-slate-400 py-5 border-t border-slate-200 bg-white mt-8">
+    EduSync GitHub • Dữ liệu đề bài và điểm số lưu trữ trực tiếp trên GitHub • <a href="./admin.html" class="text-slate-500 hover:text-blue-600 underline">Trang Giáo viên (Admin)</a>
+  </footer>
+
+  <script>
+    const STATE = {
+      classes: [],
+      students: [],
+      assignments: [],
+      scores: [],
+      selectedClass: "",
+      selectedStudent: null, // { id, code, name, className }
+      activeAssignment: null,
+      quizAnswers: {},
+      cameraStream: null,
+      lastOcrText: "",
+      lastOcrCandidates: []
+    };
+
+    const LS_STUDENT_KEY = "edusync_last_student_v1";
+
+    function toast(msg, type = "info") {
+      const box = document.getElementById("toastBox");
+      const colors = {
+        info: "bg-slate-900 text-white",
+        success: "bg-emerald-600 text-white",
+        error: "bg-rose-600 text-white",
+        warn: "bg-amber-600 text-white"
+      };
+      const el = document.createElement("div");
+      el.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg text-sm font-medium transition-all`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => el.remove(), 4000);
+    }
+
+    function updateHeaderStatus() {
+      const cfg = GitHubDB.getConfig();
+      document.getElementById("appTitle").textContent = cfg.appName || "Cổng Học Sinh";
+      const badge = document.getElementById("syncModeBadge");
+      const repoBadge = document.getElementById("repoBadge");
+      if (GitHubDB.canWriteToGitHub(cfg)) {
+        badge.textContent = "🟢 GitHub: Gửi điểm trực tuyến";
+        repoBadge.textContent = `Kho dữ liệu: ${cfg.owner}/${cfg.repo} (${cfg.branch})`;
+      } else if (GitHubDB.isConfigured(cfg)) {
+        badge.textContent = "🟡 GitHub: Chỉ đọc (Quét QR nộp điểm)";
+        repoBadge.textContent = `Kho dữ liệu: ${cfg.owner}/${cfg.repo} — Sau khi làm bài, mở mã QR cho GV quét`;
+      } else {
+        badge.textContent = "🔵 Chế độ Demo cục bộ";
+        repoBadge.textContent = "Chưa gắn kho GitHub (dữ liệu đang lưu thử trên trình duyệt)";
+      }
+    }
+
+    async function refreshAllData() {
+      updateHeaderStatus();
+      try {
+        const [classes, students, assignments, scores] = await Promise.all([
+          GitHubDB.readJson("data/classes.json", []),
+          GitHubDB.readJson("data/students.json", []),
+          GitHubDB.readJson("data/assignments.json", []),
+          GitHubDB.readJson("data/scores.json", [])
+        ]);
+        STATE.classes = Array.isArray(classes) ? classes : [];
+        STATE.students = Array.isArray(students) ? students : [];
+        STATE.assignments = Array.isArray(assignments) ? assignments : [];
+        STATE.scores = Array.isArray(scores) ? scores : [];
+
+        populateClassSelect();
+        restoreLastStudent();
+        renderAssignments();
+        renderHistory();
+      } catch (err) {
+        toast("Không thể tải dữ liệu: " + err.message, "error");
+      }
+    }
+
+    function populateClassSelect() {
+      const sel = document.getElementById("classSelect");
+      const prev = sel.value || STATE.selectedClass;
+      const classNames = [...new Set([
+        ...STATE.classes.map(c => c.name),
+        ...STATE.students.map(s => s.className).filter(Boolean)
+      ])].sort();
+
+      sel.innerHTML = `<option value="">-- Chọn lớp --</option>` +
+        classNames.map(c => `<option value="${GitHubDB.escapeHtml(c)}">${GitHubDB.escapeHtml(c)}</option>`).join("");
+
+      if (prev && classNames.includes(prev)) {
+        sel.value = prev;
+        STATE.selectedClass = prev;
+      }
+      populateStudentSelect();
+    }
+
+    function populateStudentSelect() {
+      const sel = document.getElementById("studentSelect");
+      const list = STATE.selectedClass
+        ? STATE.students.filter(s => s.className === STATE.selectedClass)
+        : STATE.students;
+
+      sel.innerHTML = `<option value="">-- Chọn tên học sinh (${list.length}) --</option>` +
+        list.map(s => `<option value="${GitHubDB.escapeHtml(s.id)}">${GitHubDB.escapeHtml(s.name)}${s.code ? " (" + GitHubDB.escapeHtml(s.code) + ")" : ""}</option>`).join("");
+
+      if (STATE.selectedStudent && STATE.selectedStudent.id) {
+        const exists = list.find(s => s.id === STATE.selectedStudent.id);
+        if (exists) sel.value = exists.id;
+      }
+    }
+
+    function restoreLastStudent() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(LS_STUDENT_KEY) || "null");
+        if (!saved) return;
+        if (saved.className) {
+          document.getElementById("classSelect").value = saved.className;
+          STATE.selectedClass = saved.className;
+          populateStudentSelect();
+        }
+        if (saved.id && STATE.students.some(s => s.id === saved.id)) {
+          document.getElementById("studentSelect").value = saved.id;
+          STATE.selectedStudent = STATE.students.find(s => s.id === saved.id);
+        } else if (saved.name) {
+          document.getElementById("customNameInput").value = saved.name;
+          STATE.selectedStudent = { id: "", code: "", name: saved.name, className: STATE.selectedClass };
+        }
+        updateStudentStatusLabel();
+      } catch (_) {}
+    }
+
+    function saveLastStudent() {
+      if (STATE.selectedStudent) {
+        localStorage.setItem(LS_STUDENT_KEY, JSON.stringify({
+          id: STATE.selectedStudent.id || "",
+          name: STATE.selectedStudent.name || "",
+          className: STATE.selectedClass || ""
+        }));
+      }
+    }
+
+    function updateStudentStatusLabel() {
+      const el = document.getElementById("studentStatusText");
+      if (STATE.selectedStudent && STATE.selectedStudent.name && STATE.selectedClass) {
+        el.innerHTML = `<span class="text-emerald-700 font-semibold">Đang chọn: ${GitHubDB.escapeHtml(STATE.selectedStudent.name)} — Lớp ${GitHubDB.escapeHtml(STATE.selectedClass)}</span>`;
+      } else {
+        el.textContent = "Chọn lớp và tên của em để bắt đầu";
+      }
+    }
+
+    function onClassChange() {
+      STATE.selectedClass = document.getElementById("classSelect").value;
+      STATE.selectedStudent = null;
+      document.getElementById("customNameInput").value = "";
+      populateStudentSelect();
+      updateStudentStatusLabel();
+      renderAssignments();
+      renderHistory();
+    }
+
+    function onStudentChange() {
+      const id = document.getElementById("studentSelect").value;
+      if (id) {
+        const st = STATE.students.find(s => s.id === id);
+        if (st) {
+          STATE.selectedStudent = st;
+          if (!STATE.selectedClass && st.className) {
+            STATE.selectedClass = st.className;
+            document.getElementById("classSelect").value = st.className;
+          }
+          document.getElementById("customNameInput").value = "";
+        }
+      } else {
+        STATE.selectedStudent = null;
+      }
+      saveLastStudent();
+      updateStudentStatusLabel();
+      renderAssignments();
+      renderHistory();
+    }
+
+    function onCustomNameInput() {
+      const name = document.getElementById("customNameInput").value.trim();
+      if (name) {
+        document.getElementById("studentSelect").value = "";
+        STATE.selectedStudent = { id: "", code: "", name, className: STATE.selectedClass };
+      } else {
+        STATE.selectedStudent = null;
+      }
+      saveLastStudent();
+      updateStudentStatusLabel();
+      renderHistory();
+    }
+
+    function ensureStudentSelected() {
+      if (!STATE.selectedClass) {
+        toast("Em hãy chọn Lớp học trước nhé!", "warn");
+        document.getElementById("classSelect").focus();
+        return false;
+      }
+      if (!STATE.selectedStudent || !STATE.selectedStudent.name) {
+        toast("Em hãy chọn Họ tên trong danh sách hoặc nhập tên của mình!", "warn");
+        document.getElementById("studentSelect").focus();
+        return false;
+      }
+      return true;
+    }
+
+    function switchView(viewName) {
+      const views = ["viewAssignments", "viewQuiz", "viewScan", "viewResultCard", "viewHistory"];
+      views.forEach(v => document.getElementById(v).classList.add("hidden"));
+
+      const map = {
+        assignments: "viewAssignments",
+        quiz: "viewQuiz",
+        scan: "viewScan",
+        result: "viewResultCard",
+        history: "viewHistory"
+      };
+      if (map[viewName]) document.getElementById(map[viewName]).classList.remove("hidden");
+
+      // Style nav buttons
+      const navBtns = {
+        assignments: "navBtnAssignments",
+        scan: "navBtnQuickScan",
+        history: "navBtnHistory"
+      };
+      Object.entries(navBtns).forEach(([k, id]) => {
+        const btn = document.getElementById(id);
+        if (k === viewName) {
+          btn.className = "px-4 py-2 rounded-xl text-sm font-semibold bg-blue-600 text-white shadow-sm transition";
+        } else {
+          btn.className = "px-4 py-2 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 transition";
+        }
+      });
+
+      if (viewName === "history") renderHistory();
+    }
+
+    function getStudentBestScore(assignmentId) {
+      if (!STATE.selectedStudent) return null;
+      const matches = STATE.scores.filter(sc =>
+        sc.assignmentId === assignmentId &&
+        sc.className === STATE.selectedClass &&
+        sc.studentName.toLowerCase() === STATE.selectedStudent.name.toLowerCase()
+      );
+      if (!matches.length) return null;
+      matches.sort((a, b) => new Date(b.submittedAt) - new Date(a.submittedAt));
+      return matches[0];
+    }
+
+    function renderAssignments() {
+      const container = document.getElementById("assignmentsList");
+      const urlAsgId = new URLSearchParams(window.location.search).get("asg");
+
+      const visible = STATE.assignments.filter(a => {
+        if (a.status === "closed") return false;
+        if (!STATE.selectedClass) return true;
+        if (!a.classes || a.classes.length === 0) return true;
+        return a.classes.includes(STATE.selectedClass);
+      });
+
+      if (!visible.length) {
+        container.innerHTML = `<div class="col-span-full bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-slate-500 text-sm">Hiện chưa có bài tập nào được giao cho lớp này.</div>`;
+        return;
+      }
+
+      container.innerHTML = visible.map(asg => {
+        const isQuiz = asg.type === "quiz";
+        const best = getStudentBestScore(asg.id);
+        const highlight = urlAsgId && urlAsgId === asg.id ? "ring-2 ring-blue-500 border-blue-400" : "border-slate-200";
+        return `
+          <div class="bg-white rounded-2xl shadow-sm border ${highlight} p-5 flex flex-col justify-between gap-4 hover:shadow-md transition">
+            <div class="space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-bold px-2.5 py-1 rounded-full ${isQuiz ? "bg-blue-50 text-blue-700" : "bg-emerald-50 text-emerald-700"}">
+                  ${isQuiz ? "📝 Trắc nghiệm trực tuyến" : "📷 Quét màn hình nộp điểm"}
+                </span>
+                ${best
+                  ? `<span class="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">Đã nộp: ${best.score}/${best.maxScore || asg.maxScore}đ</span>`
+                  : `<span class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">Chưa làm</span>`
+                }
+              </div>
+              <h3 class="font-bold text-slate-900 text-base leading-snug">${GitHubDB.escapeHtml(asg.title)}</h3>
+              <p class="text-xs text-slate-600 line-clamp-2">${GitHubDB.escapeHtml(asg.description || "")}</p>
+              <div class="flex flex-wrap gap-3 text-xs text-slate-500 pt-1">
+                <span>🎯 Thang điểm: <strong>${asg.maxScore || 10}</strong></span>
+                ${isQuiz ? `<span>❓ ${(asg.questions || []).length} câu hỏi</span>` : ""}
+                ${asg.dueDate ? `<span>📅 Hạn: <strong>${GitHubDB.escapeHtml(asg.dueDate)}</strong></span>` : ""}
+              </div>
+            </div>
+
+            <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+              ${isQuiz
+                ? `<button onclick="openQuiz('${asg.id}')" class="flex-1 py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition">Làm bài ngay</button>
+                   <button onclick="openScanForAssignment('${asg.id}')" class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition">📷 Quét màn hình</button>`
+                : `<button onclick="openScanForAssignment('${asg.id}')" class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs transition">📷 Mở bài & Quét điểm màn hình</button>`
+              }
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    // ==================== QUIZ LOGIC ====================
+    function openQuiz(asgId) {
+      if (!ensureStudentSelected()) return;
+      const asg = STATE.assignments.find(a => a.id === asgId);
+      if (!asg) return;
+      STATE.activeAssignment = asg;
+      STATE.quizAnswers = {};
+
+      document.getElementById("quizTitle").textContent = asg.title;
+      document.getElementById("quizDesc").textContent = asg.description || "";
+      document.getElementById("quizMaxScoreText").textContent = `Thang điểm: ${asg.maxScore || 10}`;
+      updateQuizProgress();
+
+      const container = document.getElementById("quizQuestionsContainer");
+      const letters = ["A", "B", "C", "D", "E", "F"];
+      container.innerHTML = (asg.questions || []).map((item, qIdx) => `
+        <div class="py-5 space-y-3" id="qBlock_${qIdx}">
+          <div class="font-semibold text-slate-900 text-sm sm:text-base">
+            <span class="inline-block mr-1.5 px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 text-xs font-bold">Câu ${qIdx + 1}</span>
+            <span>${GitHubDB.escapeHtml(item.q)}</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            ${(item.options || []).map((opt, oIdx) => `
+              <label class="option-card cursor-pointer block">
+                <input type="radio" name="quiz_q_${qIdx}" value="${oIdx}" class="hidden" onchange="selectQuizAnswer(${qIdx}, ${oIdx})" />
+                <div class="border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 hover:border-blue-300 transition flex items-start gap-2.5">
+                  <span class="w-6 h-6 shrink-0 rounded-full bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center">${letters[oIdx] || oIdx + 1}</span>
+                  <span class="pt-0.5">${GitHubDB.escapeHtml(opt)}</span>
+                </div>
+              </label>
+            `).join("")}
+          </div>
+        </div>
+      `).join("");
+
+      GitHubDB.renderMath(container);
+      switchView("quiz");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function selectQuizAnswer(qIdx, oIdx) {
+      STATE.quizAnswers[qIdx] = oIdx;
+      updateQuizProgress();
+    }
+
+    function updateQuizProgress() {
+      const total = (STATE.activeAssignment?.questions || []).length;
+      const answered = Object.keys(STATE.quizAnswers).length;
+      document.getElementById("quizProgressBadge").textContent = `${answered}/${total} câu`;
+    }
+
+    async function submitQuiz() {
+      if (!ensureStudentSelected() || !STATE.activeAssignment) return;
+      const questions = STATE.activeAssignment.questions || [];
+      if (!questions.length) {
+        toast("Đề bài chưa có câu hỏi nào.", "warn");
+        return;
+      }
+      const unanswered = questions.length - Object.keys(STATE.quizAnswers).length;
+      if (unanswered > 0) {
+        if (!confirm(`Em còn ${unanswered} câu chưa chọn đáp án. Em vẫn muốn nộp bài chứ?`)) return;
+      }
+
+      let correctCount = 0;
+      questions.forEach((q, idx) => {
+        if (STATE.quizAnswers[idx] === Number(q.correct)) correctCount++;
+      });
+
+      const maxScore = Number(STATE.activeAssignment.maxScore) || 10;
+      const score = Math.round(((correctCount / questions.length) * maxScore) * 100) / 100;
+      const detail = `Đúng ${correctCount}/${questions.length} câu`;
+
+      const btn = document.getElementById("btnSubmitQuiz");
+      btn.disabled = true;
+      btn.textContent = "Đang gửi điểm lên GitHub...";
+
+      try {
+        await saveScoreRecord({
+          assignmentId: STATE.activeAssignment.id,
+          assignmentTitle: STATE.activeAssignment.title,
+          score,
+          maxScore,
+          method: "quiz",
+          detail,
+          ocrText: ""
+        });
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "✅ Nộp bài & Gửi điểm";
+      }
+    }
+
+    // ==================== SCREEN SCANNER (OCR) ====================
+    function populateScanAssignmentSelect(selectedId) {
+      const sel = document.getElementById("scanAssignmentSelect");
+      const list = STATE.assignments.filter(a => a.status !== "closed");
+      sel.innerHTML = list.map(a =>
+        `<option value="${GitHubDB.escapeHtml(a.id)}">${GitHubDB.escapeHtml(a.title)}</option>`
+      ).join("") + `<option value="custom_scan">Bài tập ngoài / Tự do</option>`;
+
+      if (selectedId && list.some(a => a.id === selectedId)) {
+        sel.value = selectedId;
+      }
+      onScanAssignmentChange();
+    }
+
+    function onScanAssignmentChange() {
+      const id = document.getElementById("scanAssignmentSelect").value;
+      const asg = STATE.assignments.find(a => a.id === id);
+      const linkBtn = document.getElementById("scanExternalLink");
+      if (asg) {
+        STATE.activeAssignment = asg;
+        document.getElementById("scanTitle").textContent = "Quét màn hình: " + asg.title;
+        document.getElementById("scanDesc").textContent = asg.description || "Chụp/quét màn hình hiển thị điểm số để gửi về hệ thống.";
+        document.getElementById("scanMaxScoreInput").value = asg.maxScore || 10;
+        if (asg.externalUrl) {
+          linkBtn.href = asg.externalUrl;
+          linkBtn.classList.remove("hidden");
+        } else {
+          linkBtn.classList.add("hidden");
+        }
+      } else {
+        STATE.activeAssignment = { id: "custom_scan", title: "Bài tập quét màn hình", maxScore: 10 };
+        document.getElementById("scanTitle").textContent = "Quét màn hình điểm số gửi về app";
+        linkBtn.classList.add("hidden");
+      }
+    }
+
+    function openScanForAssignment(asgId) {
+      if (!ensureStudentSelected()) return;
+      populateScanAssignmentSelect(asgId);
+      resetScanWorkspace();
+      switchView("scan");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function openQuickScreenScan() {
+      if (!ensureStudentSelected()) return;
+      populateScanAssignmentSelect("");
+      resetScanWorkspace();
+      switchView("scan");
+    }
+
+    function resetScanWorkspace() {
+      stopCamera();
+      document.getElementById("scanPreviewArea").classList.add("hidden");
+      document.getElementById("ocrCandidatesBox").innerHTML = `<span class="text-xs text-slate-400">Chưa có kết quả quét.</span>`;
+      document.getElementById("scanConfirmedScore").value = "";
+      document.getElementById("scanNoteInput").value = "";
+      document.getElementById("ocrRawText").textContent = "";
+      STATE.lastOcrText = "";
+    }
+
+    async function captureDesktopScreen() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+        toast("Trình duyệt trên thiết bị này không hỗ trợ chụp màn hình trực tiếp. Hãy dùng Camera hoặc Tải ảnh màn hình!", "warn");
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getDisplayMedia({ video: { cursor: "never" }, audio: false });
+        const video = document.createElement("video");
+        video.srcObject = stream;
+        await video.play();
+        // Chờ 1 nhịp để frame ổn định
+        await new Promise(r => setTimeout(r, 300));
+        const canvas = document.getElementById("scanCanvas");
+        canvas.width = video.videoWidth || 1280;
+        canvas.height = video.videoHeight || 720;
+        canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+        stream.getTracks().forEach(t => t.stop());
+
+        document.getElementById("scanPreviewArea").classList.remove("hidden");
+        await runOcrOnCanvas(canvas);
+      } catch (err) {
+        if (err.name !== "AbortError" && err.name !== "NotAllowedError") {
+          toast("Không thể chụp màn hình: " + err.message, "error");
+        }
+      }
+    }
+
+    async function startCamera() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        toast("Thiết bị không hỗ trợ truy cập Camera. Hãy dùng nút Tải ảnh màn hình.", "warn");
+        return;
+      }
+      stopCamera();
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } },
+          audio: false
+        });
+        STATE.cameraStream = stream;
+        const video = document.getElementById("cameraVideo");
+        video.srcObject = stream;
+        document.getElementById("cameraArea").classList.remove("hidden");
+      } catch (err) {
+        toast("Không mở được camera (cần chạy trên HTTPS hoặc cấp quyền): " + err.message, "error");
+      }
+    }
+
+    function stopCamera() {
+      if (STATE.cameraStream) {
+        STATE.cameraStream.getTracks().forEach(t => t.stop());
+        STATE.cameraStream = null;
+      }
+      const area = document.getElementById("cameraArea");
+      if (area) area.classList.add("hidden");
+    }
+
+    async function snapCameraAndScan() {
+      const video = document.getElementById("cameraVideo");
+      if (!video.videoWidth) return;
+      const canvas = document.getElementById("scanCanvas");
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+      stopCamera();
+      document.getElementById("scanPreviewArea").classList.remove("hidden");
+      await runOcrOnCanvas(canvas);
+    }
+
+    function onScanFileSelected(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = async () => {
+          const canvas = document.getElementById("scanCanvas");
+          const maxDim = 1600;
+          let w = img.width, h = img.height;
+          if (w > maxDim || h > maxDim) {
+            const ratio = Math.min(maxDim / w, maxDim / h);
+            w = Math.round(w * ratio);
+            h = Math.round(h * ratio);
+          }
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+          document.getElementById("scanPreviewArea").classList.remove("hidden");
+          await runOcrOnCanvas(canvas);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+      event.target.value = "";
+    }
+
+    async function runOcrOnCanvas(canvas) {
+      const progressWrap = document.getElementById("ocrProgressWrap");
+      const progressBar = document.getElementById("ocrProgressBar");
+      const statusLabel = document.getElementById("ocrStatusLabel");
+      const pctLabel = document.getElementById("ocrPercentLabel");
+      const candBox = document.getElementById("ocrCandidatesBox");
+
+      progressWrap.classList.remove("hidden");
+      progressBar.style.width = "10%";
+      statusLabel.textContent = "Đang khởi động AI OCR đọc màn hình...";
+      pctLabel.textContent = "10%";
+      candBox.innerHTML = `<span class="text-xs text-blue-600">Đang quét chữ và số trên màn hình...</span>`;
+
+      try {
+        const result = await Tesseract.recognize(canvas, "vie+eng", {
+          logger: m => {
+            if (m.status === "recognizing text" && typeof m.progress === "number") {
+              const pct = Math.round(m.progress * 100);
+              progressBar.style.width = `${pct}%`;
+              pctLabel.textContent = `${pct}%`;
+              statusLabel.textContent = "Đang nhận diện điểm số...";
+            }
+          }
+        });
+
+        const text = (result && result.data && result.data.text) ? result.data.text.trim() : "";
+        STATE.lastOcrText = text;
+        document.getElementById("ocrRawText").textContent = text || "(Không đọc được văn bản rõ ràng)";
+
+        const maxScore = Number(document.getElementById("scanMaxScoreInput").value) || 10;
+        const candidates = GitHubDB.extractScoresFromOcrText(text, maxScore);
+
+        STATE.lastOcrCandidates = candidates;
+        if (candidates.length > 0) {
+          document.getElementById("scanConfirmedScore").value = candidates[0].value;
+          candBox.innerHTML = candidates.map((c, idx) => `
+            <button type="button" onclick="pickOcrCandidate(${idx})"
+              class="px-3 py-1.5 rounded-lg text-xs font-bold border transition ${idx === 0 ? "bg-blue-600 text-white border-blue-600" : "bg-white text-slate-700 border-slate-300 hover:border-blue-400"}">
+              ${c.value}đ <span class="font-normal opacity-80">(${GitHubDB.escapeHtml(c.label)})</span>
+            </button>
+          `).join("");
+          toast(`Đã nhận diện điểm: ${candidates[0].value}/${maxScore}`, "success");
+        } else {
+          candBox.innerHTML = `<span class="text-xs text-amber-700 bg-amber-50 px-3 py-1.5 rounded-lg border border-amber-200">Không thấy số điểm rõ ràng. Em hãy chụp gần vùng điểm hơn hoặc nhập tay vào ô bên dưới.</span>`;
+        }
+      } catch (err) {
+        candBox.innerHTML = `<span class="text-xs text-rose-600">Lỗi OCR: ${GitHubDB.escapeHtml(err.message)}. Em có thể nhập trực tiếp điểm vào ô bên dưới.</span>`;
+      } finally {
+        progressWrap.classList.add("hidden");
+      }
+    }
+
+    function pickOcrCandidate(idx) {
+      const c = STATE.lastOcrCandidates[idx];
+      if (!c) return;
+      document.getElementById("scanConfirmedScore").value = c.value;
+      document.getElementById("scanNoteInput").value = c.label || "";
+    }
+
+    async function submitScannedScore() {
+      if (!ensureStudentSelected()) return;
+      const scoreVal = parseFloat(document.getElementById("scanConfirmedScore").value);
+      const maxScore = parseFloat(document.getElementById("scanMaxScoreInput").value) || 10;
+      if (isNaN(scoreVal) || scoreVal < 0 || scoreVal > maxScore) {
+        toast(`Vui lòng nhập điểm hợp lệ từ 0 đến ${maxScore}!`, "warn");
+        return;
+      }
+
+      const selAsgId = document.getElementById("scanAssignmentSelect").value;
+      const asgObj = STATE.assignments.find(a => a.id === selAsgId) || { id: "custom_scan", title: "Bài tập quét màn hình" };
+      const note = document.getElementById("scanNoteInput").value.trim();
+
+      const btn = document.getElementById("btnSubmitScannedScore");
+      btn.disabled = true;
+      btn.textContent = "Đang gửi điểm lên GitHub...";
+
+      try {
+        await saveScoreRecord({
+          assignmentId: asgObj.id,
+          assignmentTitle: asgObj.title,
+          score: Math.round(scoreVal * 100) / 100,
+          maxScore,
+          method: "screen_ocr",
+          detail: note || "Quét màn hình (OCR)",
+          ocrText: (STATE.lastOcrText || "").slice(0, 200)
+        });
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🚀 Gửi điểm lên hệ thống";
+      }
+    }
+
+    // ==================== SAVE TO GITHUB + SHOW QR ====================
+    async function saveScoreRecord(payload) {
+      const record = {
+        id: GitHubDB.generateId("sc"),
+        assignmentId: payload.assignmentId,
+        assignmentTitle: payload.assignmentTitle,
+        className: STATE.selectedClass,
+        studentCode: STATE.selectedStudent.code || "",
+        studentName: STATE.selectedStudent.name,
+        score: payload.score,
+        maxScore: payload.maxScore,
+        method: payload.method,
+        detail: payload.detail || "",
+        ocrText: payload.ocrText || "",
+        submittedAt: new Date().toISOString()
+      };
+
+      let syncMessage = "";
+      try {
+        const res = await GitHubDB.writeJson(
+          "data/scores.json",
+          (currentScores) => {
+            const arr = Array.isArray(currentScores) ? currentScores : [];
+            arr.push(record);
+            return arr;
+          },
+          `Nộp điểm: ${record.studentName} (${record.className}) - ${record.score}đ`
+        );
+        STATE.scores = res.data;
+        syncMessage = res.mode === "github"
+          ? "✅ Điểm số đã được gửi và lưu trực tiếp vào GitHub!"
+          : "⚠️ Đã lưu tạm trên máy (Link chưa kèm quyền ghi GitHub — Hãy đưa Mã QR bên dưới cho Giáo viên quét!).";
+        toast(res.mode === "github" ? "Gửi điểm lên GitHub thành công!" : "Đã tạo phiếu điểm QR!", "success");
+      } catch (err) {
+        syncMessage = "⚠️ Không thể ghi trực tiếp lên GitHub (" + err.message + "). Em hãy mở Mã QR bên dưới để Giáo viên quét màn hình ghi điểm!";
+        toast("Lỗi ghi GitHub — đã tạo Mã QR dự phòng!", "warn");
+      }
+
+      showResultCard(record, syncMessage);
+      renderAssignments();
+      renderHistory();
+    }
+
+    function showResultCard(record, syncMessage) {
+      document.getElementById("resultSyncMessage").textContent = syncMessage;
+      document.getElementById("resStudentName").textContent = record.studentName + (record.studentCode ? ` (${record.studentCode})` : "");
+      document.getElementById("resClassName").textContent = record.className;
+      document.getElementById("resAssignmentTitle").textContent = record.assignmentTitle;
+      document.getElementById("resDetail").textContent = record.detail || "Đã nộp";
+      document.getElementById("resScoreBig").textContent = `${record.score} / ${record.maxScore}`;
+
+      // Tạo mã QR gọn nhẹ để Admin quét tức thì
+      const qrPayload = JSON.stringify({
+        t: "EDUSYNC_SCORE",
+        a: record.assignmentId,
+        at: record.assignmentTitle.slice(0, 60),
+        c: record.className,
+        k: record.studentCode,
+        s: record.studentName,
+        p: record.score,
+        m: record.maxScore,
+        d: record.detail.slice(0, 50)
+      });
+
+      const qrBox = document.getElementById("resultQrContainer");
+      qrBox.innerHTML = "";
+      if (typeof QRCode !== "undefined") {
+        new QRCode(qrBox, {
+          text: qrPayload,
+          width: 196,
+          height: 196,
+          colorDark: "#0f172a",
+          colorLight: "#ffffff",
+          correctLevel: QRCode.CorrectLevel.M
+        });
+      }
+
+      switchView("result");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    // ==================== HISTORY ====================
+    function renderHistory() {
+      const tbody = document.getElementById("historyTableBody");
+      const badge = document.getElementById("historyCountBadge");
+
+      let mine = STATE.scores;
+      if (STATE.selectedClass) {
+        mine = mine.filter(s => s.className === STATE.selectedClass);
+      }
+      if (STATE.selectedStudent && STATE.selectedStudent.name) {
+        mine = mine.filter(s => s.studentName.toLowerCase() === STATE.selectedStudent.name.toLowerCase());
+      } else {
+        mine = [];
+      }
+
+      mine = [...mine].sort((a, b) => new Date(b.submittedAt) - new Date(a.submittedAt));
+      badge.textContent = `${mine.length} lượt`;
+
+      if (!mine.length) {
+        tbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-slate-400">Chưa có lịch sử nộp điểm cho học sinh đang chọn.</td></tr>`;
+        return;
+      }
+
+      const methodLabels = {
+        quiz: "Trắc nghiệm",
+        screen_ocr: "Quét màn hình (OCR)",
+        qr_scan: "Quét mã QR",
+        manual: "GV nhập tay"
+      };
+
+      tbody.innerHTML = mine.map(sc => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-3 px-3 font-medium text-slate-800">
+            ${GitHubDB.escapeHtml(sc.assignmentTitle)}
+            ${sc.detail ? `<div class="text-xs text-slate-500">${GitHubDB.escapeHtml(sc.detail)}</div>` : ""}
+          </td>
+          <td class="py-3 px-3 text-center">
+            <span class="inline-block px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-bold">${sc.score}/${sc.maxScore || 10}</span>
+          </td>
+          <td class="py-3 px-3 text-xs text-slate-600">${methodLabels[sc.method] || sc.method}</td>
+          <td class="py-3 px-3 text-xs text-slate-500">${GitHubDB.formatDateTime(sc.submittedAt)}</td>
+        </tr>
+      `).join("");
+    }
+
+    // Khởi chạy
+    window.addEventListener("DOMContentLoaded", () => {
+      refreshAllData();
+    });
+  </script>
+</body>
+</html>

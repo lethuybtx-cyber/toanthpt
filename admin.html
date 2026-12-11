@@ -1,0 +1,2061 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Giáo Viên — Quản Lý Lớp, Danh Sách, Đề Bài & Điểm Số</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS đọc & xuất Excel (.xlsx, .xls, .csv) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Tesseract.js OCR quét điểm trên màn hình học sinh -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <!-- jsQR quét mã QR phiếu điểm trên màn hình học sinh -->
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <!-- QRCode.js tạo mã QR giao bài -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <!-- KaTeX hiển thị công thức Toán -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <!-- Cấu hình & thư viện GitHub -->
+  <script src="./config.js"></script>
+  <script src="./github-db.js"></script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .admin-header { background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); }
+    .tab-btn-active { background-color: #2563eb; color: #ffffff; box-shadow: 0 2px 8px rgba(37, 99, 235, 0.3); }
+    .tab-btn-idle { background-color: #ffffff; color: #475569; border: 1px solid #e2e8f0; }
+    .tab-btn-idle:hover { background-color: #f8fafc; color: #0f172a; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Toast Container -->
+  <div id="toastBox" class="fixed bottom-4 right-4 z-[60] space-y-2 max-w-sm"></div>
+
+  <!-- PIN Gate Overlay -->
+  <div id="pinGate" class="fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 space-y-4 text-center">
+      <div class="w-12 h-12 mx-auto rounded-2xl bg-blue-600 text-white flex items-center justify-center font-bold text-lg">GV</div>
+      <div>
+        <h2 class="text-lg font-bold text-slate-900">Đăng nhập Quản trị (Admin)</h2>
+        <p class="text-xs text-slate-500 mt-1">Nhập mã PIN giáo viên để quản lý lớp, đề bài và điểm số (mặc định: <strong>123456</strong>)</p>
+      </div>
+      <form onsubmit="unlockAdmin(event)" class="space-y-3">
+        <input id="pinInput" type="password" inputmode="numeric" placeholder="Nhập mã PIN..." autofocus class="w-full text-center tracking-widest text-lg font-bold rounded-xl border border-slate-300 px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none" />
+        <p id="pinError" class="text-xs text-rose-600 hidden">Mã PIN không đúng!</p>
+        <button type="submit" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow transition">
+          Mở bảng quản trị
+        </button>
+      </form>
+      <a href="./index.html" class="block text-xs text-slate-400 hover:text-blue-600 underline pt-1">← Quay lại giao diện Học sinh (index.html)</a>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="admin-header text-white shadow-lg sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-blue-500/30 border border-white/20 flex items-center justify-center font-extrabold text-sm">
+          ADMIN
+        </div>
+        <div>
+          <h1 id="adminAppTitle" class="font-bold text-base sm:text-lg leading-tight">Quản Trị Giao Bài & Điểm Số</h1>
+          <p id="ghRepoInfo" class="text-xs text-blue-200">Đang kiểm tra kết nối GitHub...</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="ghStatusPill" class="text-xs px-3 py-1 rounded-full bg-white/15 border border-white/20 font-medium">
+          Đang tải...
+        </span>
+        <button onclick="reloadAllFromGitHub()" class="text-xs px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 font-semibold transition">
+          ↻ Đồng bộ
+        </button>
+        <a href="./index.html" target="_blank" class="text-xs px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white font-semibold transition">
+          👁️ Mở trang HS
+        </a>
+        <button onclick="lockAdmin()" class="text-xs px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/40 border border-rose-300/30 text-rose-100 font-semibold transition">
+          🔒 Khóa
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="max-w-7xl w-full mx-auto px-4 py-6 flex-1 space-y-6">
+
+    <!-- KPI Summary Row -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+        <p class="text-xs font-semibold text-slate-500 uppercase">Tổng số lớp</p>
+        <p id="kpiClasses" class="text-2xl font-extrabold text-slate-900 mt-1">0</p>
+      </div>
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+        <p class="text-xs font-semibold text-slate-500 uppercase">Tổng học sinh</p>
+        <p id="kpiStudents" class="text-2xl font-extrabold text-blue-700 mt-1">0</p>
+      </div>
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+        <p class="text-xs font-semibold text-slate-500 uppercase">Đề bài trên GitHub</p>
+        <p id="kpiAssignments" class="text-2xl font-extrabold text-indigo-700 mt-1">0</p>
+      </div>
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+        <p class="text-xs font-semibold text-slate-500 uppercase">Lượt điểm đã lưu</p>
+        <p id="kpiScores" class="text-2xl font-extrabold text-emerald-700 mt-1">0</p>
+      </div>
+    </section>
+
+    <!-- Primary Tabs -->
+    <nav class="flex flex-wrap gap-2">
+      <button id="btnTabClasses" onclick="switchTab('classes')" class="px-4 py-2.5 rounded-xl text-sm font-bold transition tab-btn-active">
+        🏫 Lớp
+      </button>
+      <button id="btnTabStudents" onclick="switchTab('students')" class="px-4 py-2.5 rounded-xl text-sm font-bold transition tab-btn-idle">
+        👥 Danh sách
+      </button>
+      <button id="btnTabScores" onclick="switchTab('scores')" class="px-4 py-2.5 rounded-xl text-sm font-bold transition tab-btn-idle">
+        📊 Điểm số
+      </button>
+      <button id="btnTabAssignments" onclick="switchTab('assignments')" class="px-4 py-2.5 rounded-xl text-sm font-bold transition tab-btn-idle">
+        📝 Giao bài / Đề bài
+      </button>
+      <button id="btnTabSettings" onclick="switchTab('settings')" class="px-4 py-2.5 rounded-xl text-sm font-bold transition tab-btn-idle">
+        ⚙️ Cấu hình GitHub
+      </button>
+    </nav>
+
+    <!-- ==================== TAB 1: LỚP ==================== -->
+    <section id="tabClasses" class="space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="font-bold text-slate-900 text-lg">Quản lý Lớp học</h2>
+            <p class="text-xs text-slate-500">Lưu trực tiếp tại <code class="bg-slate-100 px-1.5 py-0.5 rounded">data/classes.json</code> trên GitHub.</p>
+          </div>
+          <button onclick="openClassModal()" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-sm transition">
+            + Thêm lớp mới
+          </button>
+        </div>
+
+        <div id="classesGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: DANH SÁCH HỌC SINH ==================== -->
+    <section id="tabStudents" class="hidden space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="font-bold text-slate-900 text-lg">Danh sách Học sinh</h2>
+            <p class="text-xs text-slate-500">Tải lên từ Excel (.xlsx, .xls, .csv) hoặc cộng thêm thủ công. Lưu tại <code class="bg-slate-100 px-1.5 py-0.5 rounded">data/students.json</code>.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="downloadSampleExcel()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs border border-slate-200 transition">
+              📥 Tải Excel mẫu
+            </button>
+            <label class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition cursor-pointer inline-flex items-center gap-1.5">
+              📤 Tải lên Excel
+              <input id="excelStudentUpload" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleExcelStudentUpload(event)" />
+            </label>
+            <button onclick="openStudentModal()" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition">
+              + Cộng thêm học sinh
+            </button>
+          </div>
+        </div>
+
+        <!-- Filters -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Lọc theo lớp</label>
+            <select id="studentClassFilter" onchange="renderStudentsTable()" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"></select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Tìm theo tên / mã HS</label>
+            <input id="studentSearchInput" type="text" oninput="renderStudentsTable()" placeholder="Nhập tên hoặc mã..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white" />
+          </div>
+          <div class="flex items-end justify-between gap-2">
+            <span id="studentFilteredCount" class="text-xs font-semibold text-slate-600 py-2">0 học sinh</span>
+            <button onclick="deleteFilteredClassStudents()" class="px-3 py-2 rounded-lg text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition">
+              🗑️ Xóa cả lớp đang lọc
+            </button>
+          </div>
+        </div>
+
+        <!-- Table -->
+        <div class="overflow-x-auto rounded-xl border border-slate-200">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+              <tr>
+                <th class="py-3 px-3 w-12 text-center">STT</th>
+                <th class="py-3 px-3">Mã HS</th>
+                <th class="py-3 px-3">Họ và tên</th>
+                <th class="py-3 px-3 text-center">Lớp</th>
+                <th class="py-3 px-3">Ghi chú</th>
+                <th class="py-3 px-3 text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="studentsTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: ĐIỂM SỐ ==================== -->
+    <section id="tabScores" class="hidden space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="font-bold text-slate-900 text-lg">Bảng Điểm Số Học Sinh</h2>
+            <p class="text-xs text-slate-500">Điểm số tự động đồng bộ từ học sinh hoặc quét màn hình trực tiếp vào <code class="bg-slate-100 px-1.5 py-0.5 rounded">data/scores.json</code>.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="openTeacherScannerModal()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm transition">
+              📷 Quét màn hình HS (QR / OCR)
+            </button>
+            <button onclick="openManualScoreModal()" class="px-3.5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition">
+              + Nhập điểm tay
+            </button>
+            <button onclick="exportScoresExcel()" class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition">
+              📊 Xuất Excel điểm
+            </button>
+          </div>
+        </div>
+
+        <!-- Filters -->
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Lớp</label>
+            <select id="scoreClassFilter" onchange="renderScoresTable()" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"></select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Đề bài / Bài tập</label>
+            <select id="scoreAssignmentFilter" onchange="renderScoresTable()" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"></select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Trạng thái</label>
+            <select id="scoreStatusFilter" onchange="renderScoresTable()" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+              <option value="all">Tất cả lượt điểm</option>
+              <option value="roster">Đối chiếu theo danh sách lớp (Đã nộp / Chưa nộp)</option>
+              <option value="missing">Chỉ hiện học sinh chưa nộp</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Tìm học sinh</label>
+            <input id="scoreSearchInput" type="text" oninput="renderScoresTable()" placeholder="Tên học sinh..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white" />
+          </div>
+        </div>
+
+        <!-- Score Stats Strip -->
+        <div id="scoreStatsStrip" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="rounded-xl bg-blue-50 border border-blue-100 p-3">
+            <span class="text-[11px] font-semibold text-blue-700 uppercase">Số bài có điểm</span>
+            <p id="statScoreCount" class="text-xl font-extrabold text-blue-900">0</p>
+          </div>
+          <div class="rounded-xl bg-emerald-50 border border-emerald-100 p-3">
+            <span class="text-[11px] font-semibold text-emerald-700 uppercase">Điểm trung bình</span>
+            <p id="statScoreAvg" class="text-xl font-extrabold text-emerald-900">-</p>
+          </div>
+          <div class="rounded-xl bg-amber-50 border border-amber-100 p-3">
+            <span class="text-[11px] font-semibold text-amber-700 uppercase">Điểm cao nhất</span>
+            <p id="statScoreMax" class="text-xl font-extrabold text-amber-900">-</p>
+          </div>
+          <div class="rounded-xl bg-rose-50 border border-rose-100 p-3">
+            <span class="text-[11px] font-semibold text-rose-700 uppercase">Điểm thấp nhất</span>
+            <p id="statScoreMin" class="text-xl font-extrabold text-rose-900">-</p>
+          </div>
+        </div>
+
+        <!-- Scores Table -->
+        <div class="overflow-x-auto rounded-xl border border-slate-200">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+              <tr>
+                <th class="py-3 px-3 w-12 text-center">STT</th>
+                <th class="py-3 px-3">Học sinh</th>
+                <th class="py-3 px-3 text-center">Lớp</th>
+                <th class="py-3 px-3">Bài tập</th>
+                <th class="py-3 px-3 text-center">Điểm</th>
+                <th class="py-3 px-3">Nguồn / Chi tiết</th>
+                <th class="py-3 px-3">Thời gian</th>
+                <th class="py-3 px-3 text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="scoresTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: GIAO BÀI / ĐỀ BÀI ==================== -->
+    <section id="tabAssignments" class="hidden space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="font-bold text-slate-900 text-lg">Kho Đề Bài & Giao Bài</h2>
+            <p class="text-xs text-slate-500">Đề bài lưu trực tiếp trong <code class="bg-slate-100 px-1.5 py-0.5 rounded">data/assignments.json</code> trên GitHub. Hỗ trợ công thức Toán KaTeX ($...$).</p>
+          </div>
+          <button onclick="openAssignmentModal()" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-sm transition">
+            + Tạo đề / Giao bài mới
+          </button>
+        </div>
+
+        <div id="assignmentsAdminList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: CẤU HÌNH GITHUB ==================== -->
+    <section id="tabSettings" class="hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+          <h2 class="font-bold text-slate-900 text-lg">Kết nối Kho Lưu Trữ GitHub</h2>
+          <p class="text-xs text-slate-600">
+            Mọi dữ liệu Lớp, Danh sách học sinh, Đề bài và Điểm số được lưu thành file JSON trong thư mục <code>data/</code> của kho GitHub.
+            Token chỉ lưu trong trình duyệt của bạn (<code>localStorage</code>), không bị lộ lên mã nguồn.
+          </p>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 uppercase mb-1">GitHub Username (Owner)</label>
+              <input id="cfgOwner" type="text" placeholder="VD: nguyenvana" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Tên Repository</label>
+              <input id="cfgRepo" type="text" placeholder="VD: app-giao-bai" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Nhánh (Branch)</label>
+              <input id="cfgBranch" type="text" value="main" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Mã PIN đăng nhập Admin</label>
+              <input id="cfgPin" type="text" placeholder="123456" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-bold text-slate-600 uppercase mb-1">GitHub Personal Access Token (Fine-Grained PAT)</label>
+              <input id="cfgToken" type="password" placeholder="github_pat_... (Chỉ cấp quyền Contents: Read and write cho đúng repo này)" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Tên hiển thị của ứng dụng</label>
+              <input id="cfgAppName" type="text" placeholder="EduSync GitHub — Giao Bài & Chấm Điểm" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-2.5 pt-2">
+            <button onclick="saveAndTestGitHubConfig()" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-sm transition">
+              💾 Lưu & Kiểm tra kết nối
+            </button>
+            <button onclick="initGitHubDataFiles()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm transition">
+              🚀 Khởi tạo / Đồng bộ thư mục data/ lên GitHub
+            </button>
+            <button onclick="downloadConfigJsFile()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-sm shadow-sm transition">
+              📥 Tải file config.js (an toàn để up GitHub)
+            </button>
+          </div>
+
+          <div id="ghTestResultBox" class="hidden rounded-xl p-3.5 text-xs font-medium"></div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3 text-xs text-slate-600">
+          <h3 class="font-bold text-slate-900 text-sm">Hướng dẫn nhanh đưa lên GitHub</h3>
+          <ol class="list-decimal pl-4 space-y-2 leading-relaxed">
+            <li>Tạo 1 Repository mới trên GitHub (chọn <strong>Public</strong> để bật GitHub Pages miễn phí).</li>
+            <li>Tải toàn bộ các file (<code>index.html</code>, <code>admin.html</code>, <code>config.js</code>, <code>github-db.js</code> và thư mục <code>data/</code>) lên kho GitHub đó.</li>
+            <li>Vào <strong>Settings → Pages</strong>, chọn Branch <code>main</code> → <code>/ (root)</code> → Save để nhận link web chạy trực tuyến.</li>
+            <li>Tạo Token: Vào <strong>GitHub Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token</strong>.</li>
+            <li>Ở mục <strong>Repository access</strong>, chọn <em>Only select repositories</em> → chọn đúng kho này. Ở mục <strong>Repository permissions → Contents</strong>, chọn <strong>Read and write</strong>.</li>
+            <li>Dán Token vào ô bên trái và bấm <strong>Lưu & Kiểm tra kết nối</strong>.</li>
+          </ol>
+          <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800">
+            <strong>Mẹo bảo mật:</strong> Không điền Token trực tiếp vào file <code>config.js</code> trên repo Public. Hãy dùng nút <em>Chia sẻ link giao bài</em> trong tab Đề bài hoặc dùng tính năng <em>Quét màn hình HS</em> để ghi điểm an toàn tuyệt đối.
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- Modal: Thêm / Sửa Lớp -->
+  <div id="classModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="classModalTitle" class="font-bold text-slate-900 text-lg">Thêm lớp mới</h3>
+        <button onclick="closeModal('classModal')" class="text-slate-400 hover:text-slate-700 text-xl font-bold">&times;</button>
+      </div>
+      <input type="hidden" id="editClassId" />
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Tên lớp *</label>
+          <input id="clsNameInput" type="text" placeholder="VD: 10A1" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Khối</label>
+            <input id="clsGradeInput" type="text" placeholder="VD: 10" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Năm học</label>
+            <input id="clsYearInput" type="text" value="2026-2027" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Ghi chú</label>
+          <input id="clsNoteInput" type="text" placeholder="VD: Lớp chuyên Toán" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeModal('classModal')" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold">Hủy</button>
+        <button onclick="saveClassForm()" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold">Lưu lớp</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Cộng thêm Học sinh (Đơn lẻ hoặc Hàng loạt) -->
+  <div id="studentModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="studentModalTitle" class="font-bold text-slate-900 text-lg">Cộng thêm học sinh</h3>
+        <button onclick="closeModal('studentModal')" class="text-slate-400 hover:text-slate-700 text-xl font-bold">&times;</button>
+      </div>
+      <input type="hidden" id="editStudentId" />
+
+      <div id="studentModeSwitch" class="flex gap-2 bg-slate-100 p-1 rounded-xl">
+        <button id="btnAddOneMode" type="button" onclick="setStudentModalMode('single')" class="flex-1 py-2 rounded-lg text-xs font-bold bg-white shadow-sm text-blue-700">Thêm 1 học sinh</button>
+        <button id="btnAddBulkMode" type="button" onclick="setStudentModalMode('bulk')" class="flex-1 py-2 rounded-lg text-xs font-bold text-slate-600">Cộng thêm nhanh nhiều HS</button>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Chọn lớp *</label>
+        <select id="stuClassSelect" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white"></select>
+      </div>
+
+      <!-- Single fields -->
+      <div id="singleStudentFields" class="space-y-3">
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Mã HS</label>
+            <input id="stuCodeInput" type="text" placeholder="HS007" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div class="col-span-2">
+            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Họ và tên *</label>
+            <input id="stuNameInput" type="text" placeholder="Nguyễn Văn An" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Ghi chú</label>
+          <input id="stuNoteInput" type="text" placeholder="Tùy chọn..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+      </div>
+
+      <!-- Bulk fields -->
+      <div id="bulkStudentFields" class="hidden space-y-2">
+        <label class="block text-xs font-bold text-slate-600 uppercase">Dán danh sách học sinh (mỗi dòng 1 em, có thể nhập dạng: Mã HS, Họ tên)</label>
+        <textarea id="stuBulkTextarea" rows="6" placeholder="Nguyễn Minh Quân&#10;Trần Thị Bảo Ngọc&#10;HS010, Lê Gia Huy" class="w-full rounded-xl border border-slate-300 p-3 text-sm font-mono"></textarea>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeModal('studentModal')" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold">Hủy</button>
+        <button onclick="saveStudentForm()" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold">Lưu vào GitHub</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Tạo / Sửa Đề bài -->
+  <div id="assignmentModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full p-6 space-y-4 my-8 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between sticky top-0 bg-white pb-2 border-b border-slate-100">
+        <h3 id="asgModalTitle" class="font-bold text-slate-900 text-lg">Tạo đề bài mới</h3>
+        <button onclick="closeModal('assignmentModal')" class="text-slate-400 hover:text-slate-700 text-xl font-bold">&times;</button>
+      </div>
+      <input type="hidden" id="editAsgId" />
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Tiêu đề bài tập *</label>
+          <input id="asgTitleInput" type="text" placeholder="VD: Kiểm tra 15 phút — Hàm số bậc hai" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Hình thức bài tập</label>
+          <select id="asgTypeInput" onchange="toggleAsgTypeFields()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white">
+            <option value="quiz">📝 Trắc nghiệm trực tuyến (Tự chấm điểm)</option>
+            <option value="external_scan">📷 Bài tập ngoài / Quét màn hình nộp điểm</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Thang điểm</label>
+            <input id="asgMaxScoreInput" type="number" step="0.5" value="10" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Hạn nộp</label>
+            <input id="asgDueDateInput" type="date" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+          </div>
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Giao cho các lớp (để trống = giao tất cả các lớp)</label>
+          <div id="asgClassCheckboxes" class="flex flex-wrap gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200"></div>
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Hướng dẫn / Mô tả</label>
+          <textarea id="asgDescInput" rows="2" placeholder="Hướng dẫn làm bài cho học sinh..." class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"></textarea>
+        </div>
+        <div id="asgExternalUrlWrap" class="hidden sm:col-span-2">
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Link bài tập / Ứng dụng ngoài (tùy chọn)</label>
+          <input id="asgExternalUrlInput" type="url" placeholder="https://..." class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+        </div>
+      </div>
+
+      <!-- Quiz Builder Section -->
+      <div id="asgQuizBuilderWrap" class="space-y-3 pt-2 border-t border-slate-200">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h4 class="font-bold text-slate-800 text-sm">Danh sách câu hỏi trắc nghiệm (hỗ trợ LaTeX $...$)</h4>
+          <button type="button" onclick="addQuestionEditorBlock()" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs border border-blue-200">
+            + Thêm câu hỏi
+          </button>
+        </div>
+        <div id="questionsEditorList" class="space-y-3"></div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+        <button onclick="closeModal('assignmentModal')" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold">Hủy</button>
+        <button onclick="saveAssignmentForm()" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold">💾 Lưu đề lên GitHub</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Chia sẻ Link & QR Giao bài -->
+  <div id="shareModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-slate-900 text-lg">Chia sẻ link giao bài cho Học sinh</h3>
+        <button onclick="closeModal('shareModal')" class="text-slate-400 hover:text-slate-700 text-xl font-bold">&times;</button>
+      </div>
+      <p id="shareAsgTitle" class="text-sm font-semibold text-blue-700"></p>
+
+      <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer text-xs">
+        <input id="shareIncludeToken" type="checkbox" checked onchange="regenerateShareLink()" class="mt-0.5 rounded" />
+        <span>
+          <strong class="text-slate-800">Cho phép học sinh gửi điểm thẳng lên GitHub qua link này</strong><br />
+          <span class="text-slate-500">Cấu hình được mã hóa trong phần <code>#hash</code> của link (không đẩy lên kho mã nguồn). Nếu tắt, học sinh vẫn làm bài bình thường và đưa Mã QR kết quả để giáo viên quét.</span>
+        </span>
+      </label>
+
+      <div class="flex justify-center">
+        <div id="shareQrBox" class="p-3 bg-white rounded-xl border border-slate-200 shadow-sm"></div>
+      </div>
+
+      <div class="flex gap-2">
+        <input id="shareLinkInput" type="text" readonly class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs font-mono bg-slate-50" />
+        <button onclick="copyShareLink()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs">Copy</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Nhập điểm tay -->
+  <div id="manualScoreModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-slate-900 text-lg">Nhập / Cập nhật điểm số</h3>
+        <button onclick="closeModal('manualScoreModal')" class="text-slate-400 hover:text-slate-700 text-xl font-bold">&times;</button>
+      </div>
+      <input type="hidden" id="editScoreId" />
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Lớp *</label>
+          <select id="msClassSelect" onchange="populateManualScoreStudents()" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Học sinh *</label>
+          <select id="msStudentSelect" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Bài tập *</label>
+          <select id="msAssignmentSelect" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white"></select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Điểm số *</label>
+            <input id="msScoreInput" type="number" step="0.01" min="0" placeholder="9.5" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-bold text-blue-700" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Thang điểm</label>
+            <input id="msMaxScoreInput" type="number" step="0.5" value="10" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Chi tiết / Ghi chú</label>
+          <input id="msDetailInput" type="text" placeholder="VD: Làm tốt" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeModal('manualScoreModal')" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold">Hủy</button>
+        <button onclick="saveManualScoreForm()" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold">Lưu điểm lên GitHub</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: GIÁO VIÊN QUÉT MÀN HÌNH HỌC SINH (QR TỨC THÌ & OCR ĐỌC ĐIỂM) -->
+  <div id="teacherScannerModal" class="hidden fixed inset-0 z-50 bg-slate-900/75 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full p-6 space-y-4 my-6 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="font-bold text-slate-900 text-lg">📷 Quét màn hình học sinh ghi điểm về App</h3>
+          <p class="text-xs text-slate-500">Hỗ trợ quét Mã QR phiếu điểm tức thì hoặc quét OCR đọc điểm từ màn hình bất kỳ (Quizizz, Azota, GeoGebra...).</p>
+        </div>
+        <button onclick="closeTeacherScanner()" class="text-slate-400 hover:text-slate-700 text-2xl font-bold">&times;</button>
+      </div>
+
+      <!-- Mode tabs -->
+      <div class="flex gap-2 bg-slate-100 p-1 rounded-xl">
+        <button id="btnScanModeQr" onclick="setTeacherScanMode('qr')" class="flex-1 py-2.5 rounded-lg text-xs font-bold bg-white shadow-sm text-indigo-700">
+          ⚡ Quét QR màn hình HS (Tức thì)
+        </button>
+        <button id="btnScanModeOcr" onclick="setTeacherScanMode('ocr')" class="flex-1 py-2.5 rounded-lg text-xs font-bold text-slate-600">
+          🔎 Quét OCR đọc số điểm trên màn hình
+        </button>
+      </div>
+
+      <!-- Camera Viewport -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+        <div class="space-y-3">
+          <div class="relative rounded-xl overflow-hidden bg-slate-950 aspect-video flex items-center justify-center">
+            <video id="teacherVideo" autoplay playsinline class="w-full h-full object-cover"></video>
+            <canvas id="teacherSnapCanvas" class="hidden w-full h-full object-contain"></canvas>
+            <div class="pointer-events-none absolute inset-6 border-2 border-emerald-400/80 rounded-xl"></div>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="startTeacherCamera()" class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs">
+              ▶ Bật Camera
+            </button>
+            <button id="btnSnapOcrTeacher" onclick="snapTeacherOcr()" class="hidden flex-1 py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs">
+              📸 Chụp & Đọc OCR
+            </button>
+            <label class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs cursor-pointer">
+              🖼️ Tải ảnh
+              <input type="file" accept="image/*" class="hidden" onchange="handleTeacherScanUpload(event)" />
+            </label>
+          </div>
+          <label id="qrAutoSaveWrap" class="flex items-center gap-2 text-xs text-slate-700 bg-indigo-50 px-3 py-2 rounded-xl border border-indigo-100">
+            <input id="qrAutoSaveCheck" type="checkbox" checked class="rounded" />
+            <span>Tự động lưu lên GitHub ngay khi quét trúng Mã QR</span>
+          </label>
+          <div id="teacherScanStatus" class="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+            Bấm "Bật Camera" hoặc "Tải ảnh" màn hình học sinh để bắt đầu quét.
+          </div>
+        </div>
+
+        <!-- Detected Form -->
+        <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-3">
+          <h4 class="font-bold text-slate-800 text-sm">Thông tin điểm nhận diện được</h4>
+          <div id="teacherOcrChips" class="flex flex-wrap gap-1.5"></div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Lớp</label>
+            <select id="tsClassSelect" onchange="populateTeacherScanStudents()" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"></select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Học sinh</label>
+            <select id="tsStudentSelect" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"></select>
+            <input id="tsStudentNameFallback" type="text" placeholder="Hoặc tên HS từ QR..." class="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs bg-white" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Bài tập</label>
+            <select id="tsAssignmentSelect" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"></select>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Điểm số</label>
+              <input id="tsScoreInput" type="number" step="0.01" min="0" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-base font-extrabold text-blue-700 bg-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Thang điểm</label>
+              <input id="tsMaxScoreInput" type="number" step="0.5" value="10" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Chi tiết</label>
+            <input id="tsDetailInput" type="text" placeholder="Quét màn hình HS" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white" />
+          </div>
+          <button onclick="saveTeacherScannedScore()" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow transition">
+            ✅ Lưu điểm này lên GitHub
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const ADMIN = {
+      classes: [],
+      students: [],
+      assignments: [],
+      scores: [],
+      activeTab: "classes",
+      studentModalMode: "single",
+      shareAsgId: "",
+      scanMode: "qr",
+      scannerStream: null,
+      qrLoopId: null,
+      lastQrText: "",
+      lastQrTime: 0,
+      lastOcrCandidates: []
+    };
+
+    const SS_UNLOCK_KEY = "edusync_admin_unlocked_v1";
+
+    function toast(msg, type = "info") {
+      const box = document.getElementById("toastBox");
+      const colors = {
+        info: "bg-slate-900 text-white",
+        success: "bg-emerald-600 text-white",
+        error: "bg-rose-600 text-white",
+        warn: "bg-amber-600 text-white"
+      };
+      const el = document.createElement("div");
+      el.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg text-sm font-medium`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => el.remove(), 4200);
+    }
+
+    function playBeep() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = 880;
+        gain.gain.value = 0.08;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        setTimeout(() => { osc.stop(); ctx.close(); }, 120);
+      } catch (_) {}
+    }
+
+    // ==================== PIN AUTH ====================
+    function checkPinGate() {
+      if (sessionStorage.getItem(SS_UNLOCK_KEY) === "1") {
+        document.getElementById("pinGate").classList.add("hidden");
+      }
+    }
+
+    function unlockAdmin(e) {
+      e.preventDefault();
+      const entered = document.getElementById("pinInput").value.trim();
+      const expected = GitHubDB.getConfig().adminPin || "123456";
+      if (entered === expected) {
+        sessionStorage.setItem(SS_UNLOCK_KEY, "1");
+        document.getElementById("pinGate").classList.add("hidden");
+        document.getElementById("pinError").classList.add("hidden");
+      } else {
+        document.getElementById("pinError").classList.remove("hidden");
+      }
+    }
+
+    function lockAdmin() {
+      sessionStorage.removeItem(SS_UNLOCK_KEY);
+      document.getElementById("pinInput").value = "";
+      document.getElementById("pinGate").classList.remove("hidden");
+    }
+
+    // ==================== HEADER & TABS ====================
+    function updateHeaderBadge() {
+      const cfg = GitHubDB.getConfig();
+      document.getElementById("adminAppTitle").textContent = cfg.appName || "Quản Trị Giao Bài & Điểm Số";
+      const pill = document.getElementById("ghStatusPill");
+      const info = document.getElementById("ghRepoInfo");
+      if (GitHubDB.canWriteToGitHub(cfg)) {
+        pill.textContent = "🟢 GitHub: Đọc & Ghi";
+        info.textContent = `Kho GitHub: ${cfg.owner}/${cfg.repo} (${cfg.branch})`;
+      } else if (GitHubDB.isConfigured(cfg)) {
+        pill.textContent = "🟡 GitHub: Chỉ Đọc (Thiếu Token)";
+        info.textContent = `Kho GitHub: ${cfg.owner}/${cfg.repo} — Nhập Token ở tab Cấu hình để lưu`;
+      } else {
+        pill.textContent = "🔵 Chế độ Demo cục bộ";
+        info.textContent = "Vào tab Cấu hình GitHub để kết nối kho lưu trữ thật";
+      }
+    }
+
+    function switchTab(tabName) {
+      ADMIN.activeTab = tabName;
+      const map = {
+        classes: ["tabClasses", "btnTabClasses"],
+        students: ["tabStudents", "btnTabStudents"],
+        scores: ["tabScores", "btnTabScores"],
+        assignments: ["tabAssignments", "btnTabAssignments"],
+        settings: ["tabSettings", "btnTabSettings"]
+      };
+      Object.entries(map).forEach(([k, [secId, btnId]]) => {
+        document.getElementById(secId).classList.toggle("hidden", k !== tabName);
+        const btn = document.getElementById(btnId);
+        btn.className = `px-4 py-2.5 rounded-xl text-sm font-bold transition ${k === tabName ? "tab-btn-active" : "tab-btn-idle"}`;
+      });
+      if (tabName === "settings") fillSettingsForm();
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add("hidden");
+    }
+
+    // ==================== LOAD ALL DATA ====================
+    async function reloadAllFromGitHub() {
+      updateHeaderBadge();
+      try {
+        const [classes, students, assignments, scores] = await Promise.all([
+          GitHubDB.readJson("data/classes.json", []),
+          GitHubDB.readJson("data/students.json", []),
+          GitHubDB.readJson("data/assignments.json", []),
+          GitHubDB.readJson("data/scores.json", [])
+        ]);
+        ADMIN.classes = Array.isArray(classes) ? classes : [];
+        ADMIN.students = Array.isArray(students) ? students : [];
+        ADMIN.assignments = Array.isArray(assignments) ? assignments : [];
+        ADMIN.scores = Array.isArray(scores) ? scores : [];
+
+        renderAllViews();
+        toast("Đã đồng bộ dữ liệu mới nhất!", "success");
+      } catch (err) {
+        toast("Lỗi tải dữ liệu: " + err.message, "error");
+      }
+    }
+
+    function renderAllViews() {
+      document.getElementById("kpiClasses").textContent = ADMIN.classes.length;
+      document.getElementById("kpiStudents").textContent = ADMIN.students.length;
+      document.getElementById("kpiAssignments").textContent = ADMIN.assignments.length;
+      document.getElementById("kpiScores").textContent = ADMIN.scores.length;
+
+      populateFilterDropdowns();
+      renderClassesGrid();
+      renderStudentsTable();
+      renderScoresTable();
+      renderAssignmentsAdmin();
+    }
+
+    function getAllClassNames() {
+      return [...new Set([
+        ...ADMIN.classes.map(c => c.name),
+        ...ADMIN.students.map(s => s.className).filter(Boolean)
+      ])].sort();
+    }
+
+    function populateFilterDropdowns() {
+      const classNames = getAllClassNames();
+      const fillSelect = (id, allLabel) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const prev = el.value;
+        el.innerHTML = (allLabel ? `<option value="">${allLabel}</option>` : "") +
+          classNames.map(c => `<option value="${GitHubDB.escapeHtml(c)}">${GitHubDB.escapeHtml(c)}</option>`).join("");
+        if (prev && classNames.includes(prev)) el.value = prev;
+      };
+
+      fillSelect("studentClassFilter", "Tất cả các lớp");
+      fillSelect("scoreClassFilter", "Tất cả các lớp");
+      fillSelect("stuClassSelect", "-- Chọn lớp --");
+      fillSelect("msClassSelect", "-- Chọn lớp --");
+      fillSelect("tsClassSelect", "-- Chọn lớp --");
+
+      const asgSel = document.getElementById("scoreAssignmentFilter");
+      const prevAsg = asgSel.value;
+      asgSel.innerHTML = `<option value="">Tất cả bài tập</option>` +
+        ADMIN.assignments.map(a => `<option value="${GitHubDB.escapeHtml(a.id)}">${GitHubDB.escapeHtml(a.title)}</option>`).join("");
+      if (prevAsg) asgSel.value = prevAsg;
+    }
+
+    // ==================== TAB 1: CLASSES ====================
+    function renderClassesGrid() {
+      const grid = document.getElementById("classesGrid");
+      if (!ADMIN.classes.length) {
+        grid.innerHTML = `<div class="col-span-full p-8 text-center rounded-xl border border-dashed border-slate-300 text-slate-400 text-sm">Chưa có lớp học nào. Bấm "+ Thêm lớp mới" để tạo.</div>`;
+        return;
+      }
+      grid.innerHTML = ADMIN.classes.map(cls => {
+        const stCount = ADMIN.students.filter(s => s.className === cls.name).length;
+        const scCount = ADMIN.scores.filter(sc => sc.className === cls.name).length;
+        return `
+          <div class="rounded-2xl border border-slate-200 p-4 hover:shadow-md transition bg-slate-50/50 flex flex-col justify-between gap-4">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h3 class="text-lg font-extrabold text-slate-900">Lớp ${GitHubDB.escapeHtml(cls.name)}</h3>
+                  <p class="text-xs text-slate-500">Khối ${GitHubDB.escapeHtml(cls.grade || "-")} • Năm học ${GitHubDB.escapeHtml(cls.schoolYear || "-")}</p>
+                </div>
+                <span class="px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 text-xs font-bold">${stCount} HS</span>
+              </div>
+              ${cls.note ? `<p class="text-xs text-slate-600 mt-2">${GitHubDB.escapeHtml(cls.note)}</p>` : ""}
+              <div class="mt-3 text-xs text-slate-500">📊 Đã ghi nhận: <strong class="text-slate-800">${scCount}</strong> lượt điểm</div>
+            </div>
+            <div class="flex flex-wrap gap-1.5 pt-3 border-t border-slate-200">
+              <button onclick="jumpToClassStudents('${GitHubDB.escapeHtml(cls.name)}')" class="flex-1 py-1.5 px-2.5 rounded-lg bg-white hover:bg-blue-50 text-blue-700 border border-slate-200 text-xs font-semibold">Danh sách</button>
+              <button onclick="jumpToClassScores('${GitHubDB.escapeHtml(cls.name)}')" class="flex-1 py-1.5 px-2.5 rounded-lg bg-white hover:bg-emerald-50 text-emerald-700 border border-slate-200 text-xs font-semibold">Điểm số</button>
+              <button onclick="openClassModal('${cls.id}')" class="py-1.5 px-2.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold">Sửa</button>
+              <button onclick="deleteClass('${cls.id}')" class="py-1.5 px-2.5 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 text-xs font-semibold">Xóa</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function jumpToClassStudents(className) {
+      document.getElementById("studentClassFilter").value = className;
+      renderStudentsTable();
+      switchTab("students");
+    }
+
+    function jumpToClassScores(className) {
+      document.getElementById("scoreClassFilter").value = className;
+      renderScoresTable();
+      switchTab("scores");
+    }
+
+    function openClassModal(id = "") {
+      document.getElementById("editClassId").value = id;
+      if (id) {
+        const cls = ADMIN.classes.find(c => c.id === id);
+        if (!cls) return;
+        document.getElementById("classModalTitle").textContent = "Sửa thông tin lớp";
+        document.getElementById("clsNameInput").value = cls.name;
+        document.getElementById("clsGradeInput").value = cls.grade || "";
+        document.getElementById("clsYearInput").value = cls.schoolYear || "";
+        document.getElementById("clsNoteInput").value = cls.note || "";
+      } else {
+        document.getElementById("classModalTitle").textContent = "Thêm lớp mới";
+        document.getElementById("clsNameInput").value = "";
+        document.getElementById("clsGradeInput").value = "";
+        document.getElementById("clsYearInput").value = "2026-2027";
+        document.getElementById("clsNoteInput").value = "";
+      }
+      document.getElementById("classModal").classList.remove("hidden");
+    }
+
+    async function saveClassForm() {
+      const id = document.getElementById("editClassId").value;
+      const name = document.getElementById("clsNameInput").value.trim();
+      const grade = document.getElementById("clsGradeInput").value.trim();
+      const schoolYear = document.getElementById("clsYearInput").value.trim();
+      const note = document.getElementById("clsNoteInput").value.trim();
+      if (!name) return toast("Vui lòng nhập Tên lớp!", "warn");
+
+      const next = [...ADMIN.classes];
+      if (id) {
+        const idx = next.findIndex(c => c.id === id);
+        if (idx >= 0) next[idx] = { ...next[idx], name, grade, schoolYear, note };
+      } else {
+        if (next.some(c => c.name.toLowerCase() === name.toLowerCase())) {
+          return toast(`Lớp ${name} đã tồn tại!`, "warn");
+        }
+        next.push({ id: GitHubDB.generateId("cls"), name, grade, schoolYear, note, createdAt: new Date().toISOString() });
+      }
+
+      try {
+        const res = await GitHubDB.writeJson("data/classes.json", next, `Cập nhật lớp ${name}`);
+        ADMIN.classes = res.data;
+        closeModal("classModal");
+        renderAllViews();
+        toast(res.message, "success");
+      } catch (err) {
+        toast("Lỗi lưu lớp lên GitHub: " + err.message, "error");
+      }
+    }
+
+    async function deleteClass(id) {
+      const cls = ADMIN.classes.find(c => c.id === id);
+      if (!cls) return;
+      if (!confirm(`Xóa lớp "${cls.name}" khỏi danh sách lớp?`)) return;
+      const next = ADMIN.classes.filter(c => c.id !== id);
+      try {
+        const res = await GitHubDB.writeJson("data/classes.json", next, `Xóa lớp ${cls.name}`);
+        ADMIN.classes = res.data;
+        renderAllViews();
+        toast(res.message, "success");
+      } catch (err) {
+        toast("Lỗi xóa lớp: " + err.message, "error");
+      }
+    }
+
+    // ==================== TAB 2: STUDENTS (EXCEL + ADD) ====================
+    function renderStudentsTable() {
+      const clsFilter = document.getElementById("studentClassFilter").value;
+      const keyword = (document.getElementById("studentSearchInput").value || "").trim().toLowerCase();
+
+      const filtered = ADMIN.students.filter(s => {
+        if (clsFilter && s.className !== clsFilter) return false;
+        if (keyword) {
+          const hay = `${s.code || ""} ${s.name || ""} ${s.className || ""}`.toLowerCase();
+          if (!hay.includes(keyword)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById("studentFilteredCount").textContent = `${filtered.length} học sinh`;
+      const tbody = document.getElementById("studentsTableBody");
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">Không có học sinh nào. Hãy tải file Excel hoặc bấm "+ Cộng thêm học sinh".</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((s, idx) => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2.5 px-3 text-center text-xs text-slate-400">${idx + 1}</td>
+          <td class="py-2.5 px-3 font-mono text-xs text-slate-600">${GitHubDB.escapeHtml(s.code || "-")}</td>
+          <td class="py-2.5 px-3 font-semibold text-slate-900">${GitHubDB.escapeHtml(s.name)}</td>
+          <td class="py-2.5 px-3 text-center"><span class="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 text-xs font-bold">${GitHubDB.escapeHtml(s.className)}</span></td>
+          <td class="py-2.5 px-3 text-xs text-slate-500">${GitHubDB.escapeHtml(s.note || "")}</td>
+          <td class="py-2.5 px-3 text-right space-x-1">
+            <button onclick="openStudentModal('${s.id}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Sửa</button>
+            <button onclick="deleteStudent('${s.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold">Xóa</button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    function setStudentModalMode(mode) {
+      ADMIN.studentModalMode = mode;
+      document.getElementById("singleStudentFields").classList.toggle("hidden", mode !== "single");
+      document.getElementById("bulkStudentFields").classList.toggle("hidden", mode !== "bulk");
+      document.getElementById("btnAddOneMode").className = mode === "single"
+        ? "flex-1 py-2 rounded-lg text-xs font-bold bg-white shadow-sm text-blue-700"
+        : "flex-1 py-2 rounded-lg text-xs font-bold text-slate-600";
+      document.getElementById("btnAddBulkMode").className = mode === "bulk"
+        ? "flex-1 py-2 rounded-lg text-xs font-bold bg-white shadow-sm text-blue-700"
+        : "flex-1 py-2 rounded-lg text-xs font-bold text-slate-600";
+    }
+
+    function openStudentModal(id = "") {
+      populateFilterDropdowns();
+      document.getElementById("editStudentId").value = id;
+      const curClsFilter = document.getElementById("studentClassFilter").value;
+
+      if (id) {
+        const s = ADMIN.students.find(x => x.id === id);
+        if (!s) return;
+        document.getElementById("studentModalTitle").textContent = "Sửa thông tin học sinh";
+        document.getElementById("studentModeSwitch").classList.add("hidden");
+        setStudentModalMode("single");
+        document.getElementById("stuClassSelect").value = s.className;
+        document.getElementById("stuCodeInput").value = s.code || "";
+        document.getElementById("stuNameInput").value = s.name;
+        document.getElementById("stuNoteInput").value = s.note || "";
+      } else {
+        document.getElementById("studentModalTitle").textContent = "Cộng thêm học sinh";
+        document.getElementById("studentModeSwitch").classList.remove("hidden");
+        setStudentModalMode("single");
+        if (curClsFilter) document.getElementById("stuClassSelect").value = curClsFilter;
+        document.getElementById("stuCodeInput").value = "";
+        document.getElementById("stuNameInput").value = "";
+        document.getElementById("stuNoteInput").value = "";
+        document.getElementById("stuBulkTextarea").value = "";
+      }
+      document.getElementById("studentModal").classList.remove("hidden");
+    }
+
+    async function saveStudentForm() {
+      const id = document.getElementById("editStudentId").value;
+      const className = document.getElementById("stuClassSelect").value;
+      if (!className) return toast("Vui lòng chọn lớp (nếu chưa có lớp hãy tạo ở tab Lớp trước)!", "warn");
+
+      const next = [...ADMIN.students];
+
+      if (id) {
+        const name = document.getElementById("stuNameInput").value.trim();
+        const code = document.getElementById("stuCodeInput").value.trim();
+        const note = document.getElementById("stuNoteInput").value.trim();
+        if (!name) return toast("Vui lòng nhập họ tên học sinh!", "warn");
+        const idx = next.findIndex(s => s.id === id);
+        if (idx >= 0) next[idx] = { ...next[idx], className, code, name, note };
+      } else if (ADMIN.studentModalMode === "single") {
+        const name = document.getElementById("stuNameInput").value.trim();
+        const code = document.getElementById("stuCodeInput").value.trim();
+        const note = document.getElementById("stuNoteInput").value.trim();
+        if (!name) return toast("Vui lòng nhập họ tên học sinh!", "warn");
+        next.push({ id: GitHubDB.generateId("st"), code, name, className, note });
+      } else {
+        const lines = document.getElementById("stuBulkTextarea").value
+          .split(/\r?\n/)
+          .map(l => l.trim())
+          .filter(Boolean);
+        if (!lines.length) return toast("Hãy dán ít nhất 1 tên học sinh!", "warn");
+        lines.forEach(line => {
+          let code = "";
+          let name = line;
+          if (line.includes(",")) {
+            const parts = line.split(",").map(p => p.trim());
+            code = parts[0];
+            name = parts.slice(1).join(" ");
+          } else if (line.includes("\t")) {
+            const parts = line.split("\t").map(p => p.trim());
+            code = parts[0];
+            name = parts.slice(1).join(" ");
+          }
+          if (name) {
+            next.push({ id: GitHubDB.generateId("st"), code, name, className, note: "" });
+          }
+        });
+      }
+
+      try {
+        const res = await GitHubDB.writeJson("data/students.json", next, `Cập nhật danh sách HS lớp ${className}`);
+        ADMIN.students = res.data;
+        closeModal("studentModal");
+        renderAllViews();
+        toast(res.message, "success");
+      } catch (err) {
+        toast("Lỗi lưu danh sách HS: " + err.message, "error");
+      }
+    }
+
+    async function deleteStudent(id) {
+      const st = ADMIN.students.find(s => s.id === id);
+      if (!st) return;
+      if (!confirm(`Xóa học sinh "${st.name}"?`)) return;
+      const next = ADMIN.students.filter(s => s.id !== id);
+      try {
+        const res = await GitHubDB.writeJson("data/students.json", next, `Xóa HS ${st.name}`);
+        ADMIN.students = res.data;
+        renderAllViews();
+        toast(res.message, "success");
+      } catch (err) {
+        toast("Lỗi xóa học sinh: " + err.message, "error");
+      }
+    }
+
+    async function deleteFilteredClassStudents() {
+      const cls = document.getElementById("studentClassFilter").value;
+      if (!cls) return toast("Hãy chọn một lớp cụ thể ở ô Lọc theo lớp trước khi xóa cả lớp!", "warn");
+      const count = ADMIN.students.filter(s => s.className === cls).length;
+      if (!count) return toast("Lớp này chưa có học sinh nào.", "info");
+      if (!confirm(`Xóa toàn bộ ${count} học sinh thuộc lớp ${cls}?`)) return;
+      const next = ADMIN.students.filter(s => s.className !== cls);
+      try {
+        const res = await GitHubDB.writeJson("data/students.json", next, `Xóa danh sách HS lớp ${cls}`);
+        ADMIN.students = res.data;
+        renderAllViews();
+        toast(res.message, "success");
+      } catch (err) {
+        toast("Lỗi xóa danh sách: " + err.message, "error");
+      }
+    }
+
+    function downloadSampleExcel() {
+      const rows = [
+        { "STT": 1, "Mã HS": "HS001", "Họ và tên": "Nguyễn Minh Anh", "Lớp": "10A1", "Ghi chú": "Lớp trưởng" },
+        { "STT": 2, "Mã HS": "HS002", "Họ và tên": "Trần Quốc Bảo", "Lớp": "10A1", "Ghi chú": "" },
+        { "STT": 3, "Mã HS": "HS003", "Họ và tên": "Lê Hoàng Gia Hân", "Lớp": "10A2", "Ghi chú": "" }
+      ];
+      const ws = XLSX.utils.json_to_sheet(rows);
+      ws["!cols"] = [{ wch: 6 }, { wch: 12 }, { wch: 26 }, { wch: 10 }, { wch: 18 }];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "DanhSachHS");
+      XLSX.writeFile(wb, "mau-danh-sach-hoc-sinh.xlsx");
+    }
+
+    async function handleExcelStudentUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      event.target.value = "";
+
+      try {
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, { type: "array" });
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+        if (!rows.length) return toast("File Excel trống!", "warn");
+
+        const defaultClass = document.getElementById("studentClassFilter").value || (ADMIN.classes[0]?.name || "10A1");
+        const nextStudents = [...ADMIN.students];
+        const nextClasses = [...ADMIN.classes];
+        let addedCount = 0;
+        let classesAdded = false;
+
+        const pickField = (row, keys) => {
+          for (const k of Object.keys(row)) {
+            const norm = k.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+            if (keys.some(target => norm.includes(target))) {
+              return String(row[k] || "").trim();
+            }
+          }
+          return "";
+        };
+
+        for (const row of rows) {
+          const name = pickField(row, ["ho va ten", "ho ten", "ten hoc sinh", "name", "ten"]);
+          if (!name) continue;
+          const code = pickField(row, ["ma hs", "mahs", "ma so", "code", "id"]);
+          const className = pickField(row, ["lop", "class"]) || defaultClass;
+          const note = pickField(row, ["ghi chu", "note"]);
+
+          // Tự động thêm lớp nếu chưa tồn tại trong tab Lớp
+          if (className && !nextClasses.some(c => c.name.toLowerCase() === className.toLowerCase())) {
+            nextClasses.push({
+              id: GitHubDB.generateId("cls"),
+              name: className,
+              grade: (className.match(/^\d+/) || [""])[0],
+              schoolYear: "2026-2027",
+              note: "Tạo tự động từ file Excel",
+              createdAt: new Date().toISOString()
+            });
+            classesAdded = true;
+          }
+
+          // Tránh trùng tên trong cùng lớp
+          const dup = nextStudents.some(s =>
+            s.className.toLowerCase() === className.toLowerCase() &&
+            s.name.toLowerCase() === name.toLowerCase()
+          );
+          if (!dup) {
+            nextStudents.push({ id: GitHubDB.generateId("st"), code, name, className, note });
+            addedCount++;
+          }
+        }
+
+        if (!addedCount) {
+          return toast("Không có học sinh mới nào được thêm (có thể đã trùng hoặc thiếu cột Họ và tên).", "warn");
+        }
+
+        if (classesAdded) {
+          const clsRes = await GitHubDB.writeJson("data/classes.json", nextClasses, "Thêm lớp từ file Excel");
+          ADMIN.classes = clsRes.data;
+        }
+        const stuRes = await GitHubDB.writeJson("data/students.json", nextStudents, `Nhập ${addedCount} học sinh từ Excel`);
+        ADMIN.students = stuRes.data;
+        renderAllViews();
+        toast(`Đã nhập thành công ${addedCount} học sinh từ Excel!`, "success");
+      } catch (err) {
+        toast("Lỗi đọc file Excel: " + err.message, "error");
+      }
+    }
+
+    // ==================== TAB 3: SCORES + TEACHER SCANNER ====================
+    function getFilteredScoreRows() {
+      const clsFilter = document.getElementById("scoreClassFilter").value;
+      const asgFilter = document.getElementById("scoreAssignmentFilter").value;
+      const statusFilter = document.getElementById("scoreStatusFilter").value;
+      const keyword = (document.getElementById("scoreSearchInput").value || "").trim().toLowerCase();
+
+      if (statusFilter === "all") {
+        return ADMIN.scores
+          .filter(sc => {
+            if (clsFilter && sc.className !== clsFilter) return false;
+            if (asgFilter && sc.assignmentId !== asgFilter) return false;
+            if (keyword && !`${sc.studentName} ${sc.studentCode || ""}`.toLowerCase().includes(keyword)) return false;
+            return true;
+          })
+          .sort((a, b) => new Date(b.submittedAt) - new Date(a.submittedAt))
+          .map(sc => ({ ...sc, isSubmitted: true }));
+      }
+
+      // Đối chiếu theo danh sách lớp (Đã nộp / Chưa nộp)
+      const targetAsg = ADMIN.assignments.find(a => a.id === asgFilter) || null;
+      const roster = ADMIN.students.filter(st => {
+        if (clsFilter && st.className !== clsFilter) return false;
+        if (keyword && !`${st.name} ${st.code || ""}`.toLowerCase().includes(keyword)) return false;
+        return true;
+      });
+
+      const merged = roster.map(st => {
+        const matches = ADMIN.scores.filter(sc =>
+          sc.className === st.className &&
+          sc.studentName.toLowerCase() === st.name.toLowerCase() &&
+          (!asgFilter || sc.assignmentId === asgFilter)
+        ).sort((a, b) => new Date(b.submittedAt) - new Date(a.submittedAt));
+
+        if (matches.length > 0) {
+          return { ...matches[0], isSubmitted: true };
+        }
+        return {
+          id: "",
+          assignmentId: targetAsg ? targetAsg.id : "",
+          assignmentTitle: targetAsg ? targetAsg.title : "(Chưa có bài nộp)",
+          className: st.className,
+          studentCode: st.code || "",
+          studentName: st.name,
+          score: null,
+          maxScore: targetAsg ? targetAsg.maxScore : 10,
+          method: "",
+          detail: "Chưa nộp bài",
+          submittedAt: "",
+          isSubmitted: false
+        };
+      });
+
+      return statusFilter === "missing" ? merged.filter(r => !r.isSubmitted) : merged;
+    }
+
+    function renderScoresTable() {
+      const rows = getFilteredScoreRows();
+      const scored = rows.filter(r => r.isSubmitted && typeof r.score === "number");
+
+      document.getElementById("statScoreCount").textContent = scored.length;
+      if (scored.length) {
+        const vals = scored.map(r => Number(r.score));
+        const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+        document.getElementById("statScoreAvg").textContent = avg.toFixed(2);
+        document.getElementById("statScoreMax").textContent = Math.max(...vals);
+        document.getElementById("statScoreMin").textContent = Math.min(...vals);
+      } else {
+        document.getElementById("statScoreAvg").textContent = "-";
+        document.getElementById("statScoreMax").textContent = "-";
+        document.getElementById("statScoreMin").textContent = "-";
+      }
+
+      const tbody = document.getElementById("scoresTableBody");
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-slate-400">Chưa có dữ liệu điểm số theo bộ lọc hiện tại.</td></tr>`;
+        return;
+      }
+
+      const methodBadge = {
+        quiz: `<span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-[11px] font-semibold">Trắc nghiệm</span>`,
+        screen_ocr: `<span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[11px] font-semibold">Quét màn hình OCR</span>`,
+        qr_scan: `<span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-semibold">Quét QR màn hình</span>`,
+        manual: `<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px] font-semibold">GV nhập tay</span>`
+      };
+
+      tbody.innerHTML = rows.map((r, idx) => `
+        <tr class="hover:bg-slate-50 ${!r.isSubmitted ? "bg-rose-50/30" : ""}">
+          <td class="py-2.5 px-3 text-center text-xs text-slate-400">${idx + 1}</td>
+          <td class="py-2.5 px-3">
+            <div class="font-semibold text-slate-900">${GitHubDB.escapeHtml(r.studentName)}</div>
+            ${r.studentCode ? `<div class="text-[11px] font-mono text-slate-400">${GitHubDB.escapeHtml(r.studentCode)}</div>` : ""}
+          </td>
+          <td class="py-2.5 px-3 text-center"><span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-bold">${GitHubDB.escapeHtml(r.className)}</span></td>
+          <td class="py-2.5 px-3 text-xs text-slate-700 max-w-xs">${GitHubDB.escapeHtml(r.assignmentTitle)}</td>
+          <td class="py-2.5 px-3 text-center">
+            ${r.isSubmitted
+              ? `<span class="inline-block px-2.5 py-1 rounded-lg bg-blue-50 text-blue-800 font-extrabold text-sm">${r.score}/${r.maxScore || 10}</span>`
+              : `<span class="inline-block px-2.5 py-1 rounded-lg bg-rose-100 text-rose-700 font-semibold text-xs">Chưa nộp</span>`
+            }
+          </td>
+          <td class="py-2.5 px-3">
+            ${r.isSubmitted ? (methodBadge[r.method] || "") : ""}
+            <div class="text-[11px] text-slate-500 mt-0.5">${GitHubDB.escapeHtml(r.detail || "")}</div>
+          </td>
+          <td class="py-2.5 px-3 text-xs text-slate-500">${GitHubDB.formatDateTime(r.submittedAt)}</td>
+          <td class="py-2.5 px-3 text-right">
+            ${r.id
+              ? `<button onclick="deleteScore('${r.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold">Xóa</button>`
+              : `<button onclick="openManualScoreForStudent('${GitHubDB.escapeHtml(r.className)}', '${GitHubDB.escapeHtml(r.studentName)}')" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold">+ Nhập điểm</button>`
+            }
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    async function deleteScore(id) {
+      if (!confirm("Xóa lượt điểm này khỏi GitHub?")) return;
+      try {
+        const res = await GitHubDB.writeJson(
+          "data/scores.json",
+          (cur) => (Array.isArray(cur) ? cur.filter(x => x.id !== id) : []),
+          "Xóa 1 bản ghi điểm"
+        );
+        ADMIN.scores = res.data;
+        renderAllViews();
+        toast(res.message, "success");
+      } catch (err) {
+        toast("Lỗi xóa điểm: " + err.message, "error");
+      }
+    }
+
+    function openManualScoreModal() {
+      populateFilterDropdowns();
+      const asgSel = document.getElementById("msAssignmentSelect");
+      asgSel.innerHTML = ADMIN.assignments.map(a => `<option value="${a.id}">${GitHubDB.escapeHtml(a.title)}</option>`).join("") +
+        `<option value="manual_other">Bài tập khác</option>`;
+      document.getElementById("editScoreId").value = "";
+      document.getElementById("msScoreInput").value = "";
+      document.getElementById("msMaxScoreInput").value = "10";
+      document.getElementById("msDetailInput").value = "";
+      const curCls = document.getElementById("scoreClassFilter").value;
+      if (curCls) document.getElementById("msClassSelect").value = curCls;
+      populateManualScoreStudents();
+      document.getElementById("manualScoreModal").classList.remove("hidden");
+    }
+
+    function openManualScoreForStudent(className, studentName) {
+      openManualScoreModal();
+      document.getElementById("msClassSelect").value = className;
+      populateManualScoreStudents();
+      const sel = document.getElementById("msStudentSelect");
+      const found = ADMIN.students.find(s => s.className === className && s.name === studentName);
+      if (found) sel.value = found.id;
+    }
+
+    function populateManualScoreStudents() {
+      const cls = document.getElementById("msClassSelect").value;
+      const list = cls ? ADMIN.students.filter(s => s.className === cls) : ADMIN.students;
+      document.getElementById("msStudentSelect").innerHTML = list.map(s =>
+        `<option value="${s.id}">${GitHubDB.escapeHtml(s.name)}${s.code ? " (" + s.code + ")" : ""}</option>`
+      ).join("");
+    }
+
+    async function saveManualScoreForm() {
+      const cls = document.getElementById("msClassSelect").value;
+      const stId = document.getElementById("msStudentSelect").value;
+      const asgId = document.getElementById("msAssignmentSelect").value;
+      const score = parseFloat(document.getElementById("msScoreInput").value);
+      const maxScore = parseFloat(document.getElementById("msMaxScoreInput").value) || 10;
+      const detail = document.getElementById("msDetailInput").value.trim();
+
+      const st = ADMIN.students.find(s => s.id === stId);
+      if (!cls || !st) return toast("Vui lòng chọn lớp và học sinh!", "warn");
+      if (isNaN(score) || score < 0) return toast("Vui lòng nhập điểm hợp lệ!", "warn");
+
+      const asg = ADMIN.assignments.find(a => a.id === asgId) || { id: "manual_other", title: "Bài tập khác" };
+      const record = {
+        id: GitHubDB.generateId("sc"),
+        assignmentId: asg.id,
+        assignmentTitle: asg.title,
+        className: cls,
+        studentCode: st.code || "",
+        studentName: st.name,
+        score: Math.round(score * 100) / 100,
+        maxScore,
+        method: "manual",
+        detail: detail || "GV nhập tay",
+        ocrText: "",
+        submittedAt: new Date().toISOString()
+      };
+
+      try {
+        const res = await GitHubDB.writeJson(
+          "data/scores.json",
+          (cur) => [...(Array.isArray(cur) ? cur : []), record],
+          `GV nhập điểm: ${record.studentName} (${record.className}) - ${record.score}đ`
+        );
+        ADMIN.scores = res.data;
+        closeModal("manualScoreModal");
+        renderAllViews();
+        toast(res.message, "success");
+      } catch (err) {
+        toast("Lỗi lưu điểm: " + err.message, "error");
+      }
+    }
+
+    function exportScoresExcel() {
+      const rows = getFilteredScoreRows();
+      if (!rows.length) return toast("Không có dữ liệu để xuất Excel!", "warn");
+
+      const exportData = rows.map((r, i) => ({
+        "STT": i + 1,
+        "Mã HS": r.studentCode || "",
+        "Họ và tên": r.studentName,
+        "Lớp": r.className,
+        "Bài tập": r.assignmentTitle,
+        "Điểm": r.isSubmitted ? r.score : "Chưa nộp",
+        "Thang điểm": r.maxScore || 10,
+        "Hình thức": r.method || "",
+        "Chi tiết": r.detail || "",
+        "Thời gian nộp": r.submittedAt ? GitHubDB.formatDateTime(r.submittedAt) : ""
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(exportData);
+      ws["!cols"] = [
+        { wch: 6 }, { wch: 11 }, { wch: 24 }, { wch: 10 }, { wch: 30 },
+        { wch: 10 }, { wch: 11 }, { wch: 14 }, { wch: 22 }, { wch: 18 }
+      ];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "BangDiem");
+      const clsTag = document.getElementById("scoreClassFilter").value || "TatCaLop";
+      XLSX.writeFile(wb, `BangDiem_${clsTag}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      toast("Đã xuất file Excel bảng điểm!", "success");
+    }
+
+    // ==================== TEACHER SCREEN SCANNER (QR + OCR) ====================
+    function openTeacherScannerModal() {
+      populateFilterDropdowns();
+      const asgSel = document.getElementById("tsAssignmentSelect");
+      asgSel.innerHTML = ADMIN.assignments.map(a => `<option value="${a.id}">${GitHubDB.escapeHtml(a.title)}</option>`).join("") +
+        `<option value="custom_scan">Bài tập quét màn hình</option>`;
+      const curCls = document.getElementById("scoreClassFilter").value;
+      if (curCls) document.getElementById("tsClassSelect").value = curCls;
+      populateTeacherScanStudents();
+      document.getElementById("tsScoreInput").value = "";
+      document.getElementById("tsStudentNameFallback").value = "";
+      document.getElementById("teacherOcrChips").innerHTML = "";
+      setTeacherScanMode("qr");
+      document.getElementById("teacherScannerModal").classList.remove("hidden");
+    }
+
+    function closeTeacherScanner() {
+      stopTeacherCamera();
+      closeModal("teacherScannerModal");
+    }
+
+    function setTeacherScanMode(mode) {
+      ADMIN.scanMode = mode;
+      document.getElementById("btnScanModeQr").className = mode === "qr"
+        ? "flex-1 py-2.5 rounded-lg text-xs font-bold bg-white shadow-sm text-indigo-700"
+        : "flex-1 py-2.5 rounded-lg text-xs font-bold text-slate-600";
+      document.getElementById("btnScanModeOcr").className = mode === "ocr"
+        ? "flex-1 py-2.5 rounded-lg text-xs font-bold bg-white shadow-sm text-blue-700"
+        : "flex-1 py-2.5 rounded-lg text-xs font-bold text-slate-600";
+      document.getElementById("btnSnapOcrTeacher").classList.toggle("hidden", mode !== "ocr");
+      document.getElementById("qrAutoSaveWrap").classList.toggle("hidden", mode !== "qr");
+      document.getElementById("teacherScanStatus").textContent = mode === "qr"
+        ? "Chế độ QR: Đưa camera hướng vào Mã QR kết quả trên màn hình học sinh."
+        : "Chế độ OCR: Đưa camera vào màn hình hiển thị điểm số rồi bấm 'Chụp & Đọc OCR' (hoặc tải ảnh).";
+    }
+
+    function populateTeacherScanStudents() {
+      const cls = document.getElementById("tsClassSelect").value;
+      const list = cls ? ADMIN.students.filter(s => s.className === cls) : ADMIN.students;
+      document.getElementById("tsStudentSelect").innerHTML = `<option value="">-- Chọn học sinh --</option>` +
+        list.map(s => `<option value="${s.id}">${GitHubDB.escapeHtml(s.name)}${s.code ? " (" + s.code + ")" : ""}</option>`).join("");
+    }
+
+    async function startTeacherCamera() {
+      stopTeacherCamera();
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        return toast("Trình duyệt không hỗ trợ Camera. Hãy dùng nút Tải ảnh.", "warn");
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } },
+          audio: false
+        });
+        ADMIN.scannerStream = stream;
+        const video = document.getElementById("teacherVideo");
+        video.classList.remove("hidden");
+        document.getElementById("teacherSnapCanvas").classList.add("hidden");
+        video.srcObject = stream;
+        await video.play();
+        document.getElementById("teacherScanStatus").textContent = ADMIN.scanMode === "qr"
+          ? "Camera đang bật — Đang tự động tìm Mã QR trên màn hình học sinh..."
+          : "Camera đang bật — Căn vùng điểm số vào khung xanh rồi bấm 'Chụp & Đọc OCR'.";
+        startQrScanLoop();
+      } catch (err) {
+        toast("Không mở được camera: " + err.message, "error");
+      }
+    }
+
+    function stopTeacherCamera() {
+      if (ADMIN.qrLoopId) {
+        cancelAnimationFrame(ADMIN.qrLoopId);
+        ADMIN.qrLoopId = null;
+      }
+      if (ADMIN.scannerStream) {
+        ADMIN.scannerStream.getTracks().forEach(t => t.stop());
+        ADMIN.scannerStream = null;
+      }
+    }
+
+    function startQrScanLoop() {
+      const video = document.getElementById("teacherVideo");
+      const hiddenCanvas = document.createElement("canvas");
+      const ctx = hiddenCanvas.getContext("2d", { willReadFrequently: true });
+
+      const tick = () => {
+        if (!ADMIN.scannerStream) return;
+        if (ADMIN.scanMode === "qr" && video.readyState === video.HAVE_ENOUGH_DATA && typeof jsQR === "function") {
+          hiddenCanvas.width = video.videoWidth;
+          hiddenCanvas.height = video.videoHeight;
+          ctx.drawImage(video, 0, 0, hiddenCanvas.width, hiddenCanvas.height);
+          const imgData = ctx.getImageData(0, 0, hiddenCanvas.width, hiddenCanvas.height);
+          const code = jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: "dontInvert" });
+          if (code && code.data) {
+            const now = Date.now();
+            if (code.data !== ADMIN.lastQrText || now - ADMIN.lastQrTime > 4000) {
+              ADMIN.lastQrText = code.data;
+              ADMIN.lastQrTime = now;
+              handleQrPayloadDetected(code.data);
+            }
+          }
+        }
+        ADMIN.qrLoopId = requestAnimationFrame(tick);
+      };
+      ADMIN.qrLoopId = requestAnimationFrame(tick);
+    }
+
+    async function handleQrPayloadDetected(qrText) {
+      try {
+        const parsed = JSON.parse(qrText);
+        if (parsed.t !== "EDUSYNC_SCORE") {
+          document.getElementById("teacherScanStatus").textContent = "Đã quét QR nhưng không phải mã phiếu điểm EduSync.";
+          return;
+        }
+        playBeep();
+        document.getElementById("tsClassSelect").value = parsed.c || "";
+        populateTeacherScanStudents();
+        const foundSt = ADMIN.students.find(s =>
+          s.className === parsed.c && s.name.toLowerCase() === (parsed.s || "").toLowerCase()
+        );
+        if (foundSt) {
+          document.getElementById("tsStudentSelect").value = foundSt.id;
+        }
+        document.getElementById("tsStudentNameFallback").value = parsed.s || "";
+        if (parsed.a && ADMIN.assignments.some(a => a.id === parsed.a)) {
+          document.getElementById("tsAssignmentSelect").value = parsed.a;
+        }
+        document.getElementById("tsScoreInput").value = parsed.p;
+        document.getElementById("tsMaxScoreInput").value = parsed.m || 10;
+        document.getElementById("tsDetailInput").value = parsed.d || "Quét QR màn hình HS";
+        document.getElementById("teacherScanStatus").innerHTML = `<span class="text-emerald-700 font-bold">✅ Đã quét: ${GitHubDB.escapeHtml(parsed.s)} (${GitHubDB.escapeHtml(parsed.c)}) — ${parsed.p}/${parsed.m || 10}đ</span>`;
+
+        if (document.getElementById("qrAutoSaveCheck").checked) {
+          await saveTeacherScannedScore("qr_scan", parsed.at);
+        }
+      } catch (_) {
+        document.getElementById("teacherScanStatus").textContent = "Mã QR không đúng định dạng điểm số.";
+      }
+    }
+
+    async function snapTeacherOcr() {
+      const video = document.getElementById("teacherVideo");
+      if (!video.videoWidth) return toast("Hãy bấm 'Bật Camera' trước!", "warn");
+      const canvas = document.getElementById("teacherSnapCanvas");
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+      await runTeacherOcr(canvas);
+    }
+
+    function handleTeacherScanUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      event.target.value = "";
+      stopTeacherCamera();
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = async () => {
+          const canvas = document.getElementById("teacherSnapCanvas");
+          const maxDim = 1500;
+          let w = img.width, h = img.height;
+          if (w > maxDim || h > maxDim) {
+            const r = Math.min(maxDim / w, maxDim / h);
+            w = Math.round(w * r);
+            h = Math.round(h * r);
+          }
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+          document.getElementById("teacherVideo").classList.add("hidden");
+          canvas.classList.remove("hidden");
+
+          // Thử quét QR trước, nếu không có thì chạy OCR đọc điểm
+          if (typeof jsQR === "function") {
+            const imgData = ctx.getImageData(0, 0, w, h);
+            const code = jsQR(imgData.data, imgData.width, imgData.height);
+            if (code && code.data && code.data.includes("EDUSYNC_SCORE")) {
+              return handleQrPayloadDetected(code.data);
+            }
+          }
+          await runTeacherOcr(canvas);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function runTeacherOcr(canvas) {
+      const statusEl = document.getElementById("teacherScanStatus");
+      const chipsEl = document.getElementById("teacherOcrChips");
+      statusEl.textContent = "⏳ Đang quét AI OCR đọc điểm số từ màn hình học sinh...";
+      chipsEl.innerHTML = "";
+
+      try {
+        const res = await Tesseract.recognize(canvas, "vie+eng", {
+          logger: m => {
+            if (m.status === "recognizing text" && typeof m.progress === "number") {
+              statusEl.textContent = `⏳ Đang phân tích ảnh màn hình: ${Math.round(m.progress * 100)}%`;
+            }
+          }
+        });
+        const text = (res?.data?.text || "").trim();
+        const maxScore = parseFloat(document.getElementById("tsMaxScoreInput").value) || 10;
+        const cands = GitHubDB.extractScoresFromOcrText(text, maxScore);
+
+        ADMIN.lastOcrCandidates = cands;
+        if (cands.length) {
+          playBeep();
+          document.getElementById("tsScoreInput").value = cands[0].value;
+          document.getElementById("tsDetailInput").value = `Quét OCR (${cands[0].label})`;
+          chipsEl.innerHTML = cands.map((c, idx) => `
+            <button type="button" onclick="pickTeacherOcrCandidate(${idx})"
+              class="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-xs font-bold hover:bg-blue-700">
+              ${c.value}đ (${GitHubDB.escapeHtml(c.label)})
+            </button>
+          `).join("");
+          statusEl.innerHTML = `<span class="text-emerald-700 font-bold">✅ Đọc được điểm: ${cands[0].value}/${maxScore}. Chọn đúng học sinh rồi bấm Lưu!</span>`;
+        } else {
+          statusEl.innerHTML = `<span class="text-amber-700">Chưa tìm thấy số điểm rõ ràng trong ảnh. Hãy chụp gần vùng điểm số hơn hoặc nhập tay ở cột bên phải.</span>`;
+        }
+      } catch (err) {
+        statusEl.textContent = "Lỗi OCR: " + err.message;
+      }
+    }
+
+    function pickTeacherOcrCandidate(idx) {
+      const c = ADMIN.lastOcrCandidates[idx];
+      if (!c) return;
+      document.getElementById("tsScoreInput").value = c.value;
+      document.getElementById("tsDetailInput").value = `Quét OCR (${c.label})`;
+    }
+
+    async function saveTeacherScannedScore(forcedMethod, fallbackAsgTitle) {
+      const cls = document.getElementById("tsClassSelect").value;
+      const stId = document.getElementById("tsStudentSelect").value;
+      const fallbackName = document.getElementById("tsStudentNameFallback").value.trim();
+      const asgId = document.getElementById("tsAssignmentSelect").value;
+      const score = parseFloat(document.getElementById("tsScoreInput").value);
+      const maxScore = parseFloat(document.getElementById("tsMaxScoreInput").value) || 10;
+      const detail = document.getElementById("tsDetailInput").value.trim();
+
+      const st = ADMIN.students.find(s => s.id === stId);
+      const studentName = st ? st.name : fallbackName;
+      const studentCode = st ? (st.code || "") : "";
+
+      if (!studentName) return toast("Vui lòng chọn học sinh hoặc nhập tên học sinh!", "warn");
+      if (isNaN(score) || score < 0) return toast("Điểm số chưa hợp lệ!", "warn");
+
+      const asg = ADMIN.assignments.find(a => a.id === asgId);
+      const record = {
+        id: GitHubDB.generateId("sc"),
+        assignmentId: asg ? asg.id : (asgId || "custom_scan"),
+        assignmentTitle: asg ? asg.title : (fallbackAsgTitle || "Bài tập quét màn hình"),
+        className: cls || (st ? st.className : "Chưa phân lớp"),
+        studentCode,
+        studentName,
+        score: Math.round(score * 100) / 100,
+        maxScore,
+        method: forcedMethod || (ADMIN.scanMode === "qr" ? "qr_scan" : "screen_ocr"),
+        detail: detail || "Quét màn hình HS",
+        ocrText: "",
+        submittedAt: new Date().toISOString()
+      };
+
+      try {
+        const res = await GitHubDB.writeJson(
+          "data/scores.json",
+          (cur) => [...(Array.isArray(cur) ? cur : []), record],
+          `Quét màn hình lưu điểm: ${record.studentName} - ${record.score}đ`
+        );
+        ADMIN.scores = res.data;
+        renderAllViews();
+        toast(`Đã lưu điểm ${record.score}đ cho ${record.studentName}!`, "success");
+      } catch (err) {
+        toast("Lỗi lưu điểm quét: " + err.message, "error");
+      }
+    }
+
+    // ==================== TAB 4: ASSIGNMENTS (ĐỀ BÀI LƯU GITHUB) ====================
+    function renderAssignmentsAdmin() {
+      const container = document.getElementById("assignmentsAdminList");
+      if (!ADMIN.assignments.length) {
+        container.innerHTML = `<div class="col-span-full p-8 text-center rounded-xl border border-dashed border-slate-300 text-slate-400 text-sm">Chưa có đề bài nào. Bấm "+ Tạo đề / Giao bài mới".</div>`;
+        return;
+      }
+
+      container.innerHTML = ADMIN.assignments.map(asg => {
+        const subCount = ADMIN.scores.filter(s => s.assignmentId === asg.id).length;
+        const isActive = asg.status !== "closed";
+        const clsLabel = asg.classes && asg.classes.length ? asg.classes.join(", ") : "Tất cả các lớp";
+        return `
+          <div class="rounded-2xl border border-slate-200 p-4 bg-slate-50/50 flex flex-col justify-between gap-4">
+            <div class="space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${asg.type === "quiz" ? "bg-blue-100 text-blue-800" : "bg-emerald-100 text-emerald-800"}">
+                  ${asg.type === "quiz" ? `📝 Trắc nghiệm (${(asg.questions || []).length} câu)` : "📷 Quét màn hình / Link ngoài"}
+                </span>
+                <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${isActive ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-slate-200 text-slate-600"}">
+                  ${isActive ? "Đang mở" : "Đã đóng"}
+                </span>
+              </div>
+              <h3 class="font-bold text-slate-900 text-base">${GitHubDB.escapeHtml(asg.title)}</h3>
+              <p class="text-xs text-slate-600">${GitHubDB.escapeHtml(asg.description || "")}</p>
+              <div class="flex flex-wrap gap-3 text-xs text-slate-500">
+                <span>🏫 Lớp: <strong>${GitHubDB.escapeHtml(clsLabel)}</strong></span>
+                <span>🎯 Thang: <strong>${asg.maxScore || 10}</strong></span>
+                <span>✅ Đã nộp: <strong>${subCount}</strong></span>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap gap-1.5 pt-3 border-t border-slate-200">
+              <button onclick="openShareModal('${asg.id}')" class="flex-1 py-1.5 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold">🔗 Link & QR giao bài</button>
+              <button onclick="toggleAssignmentStatus('${asg.id}')" class="py-1.5 px-2.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold">${isActive ? "Đóng" : "Mở lại"}</button>
+              <button onclick="openAssignmentModal('${asg.id}')" class="py-1.5 px-2.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold">Sửa</button>
+              <button onclick="deleteAssignment('${asg.id}')" class="py-1.5 px-2.5 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 text-xs font-semibold">Xóa</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function openAssignmentModal(id = "") {
+      document.getElementById("editAsgId").value = id;
+      const clsNames = getAllClassNames();
+      const cbWrap = document.getElementById("asgClassCheckboxes");
+      const existing = id ? ADMIN.assignments.find(a => a.id === id) : null;
+
+      cbWrap.innerHTML = clsNames.length
+        ? clsNames.map(c => {
+            const checked = existing && Array.isArray(existing.classes) && existing.classes.includes(c) ? "checked" : "";
+            return `<label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold cursor-pointer">
+              <input type="checkbox" class="asg-cls-cb" value="${GitHubDB.escapeHtml(c)}" ${checked} /> ${GitHubDB.escapeHtml(c)}
+            </label>`;
+          }).join("")
+        : `<span class="text-xs text-slate-400">Chưa có lớp nào (mặc định giao cho tất cả).</span>`;
+
+      document.getElementById("questionsEditorList").innerHTML = "";
+
+      if (existing) {
+        document.getElementById("asgModalTitle").textContent = "Sửa đề bài";
+        document.getElementById("asgTitleInput").value = existing.title || "";
+        document.getElementById("asgTypeInput").value = existing.type || "quiz";
+        document.getElementById("asgMaxScoreInput").value = existing.maxScore || 10;
+        document.getElementById("asgDueDateInput").value = existing.dueDate || "";
+        document.getElementById("asgDescInput").value = existing.description || "";
+        document.getElementById("asgExternalUrlInput").value = existing.externalUrl || "";
+        (existing.questions || []).forEach(q => addQuestionEditorBlock(q));
+      } else {
+        document.getElementById("asgModalTitle").textContent = "Tạo đề / Giao bài mới";
+        document.getElementById("asgTitleInput").value = "";
+        document.getElementById("asgTypeInput").value = "quiz";
+        document.getElementById("asgMaxScoreInput").value = "10";
+        document.getElementById("asgDueDateInput").value = "";
+        document.getElementById("asgDescInput").value = "";
+        document.getElementById("asgExternalUrlInput").value = "";
+        addQuestionEditorBlock();
+      }
+
+      toggleAsgTypeFields();
+      document.getElementById("assignmentModal").classList.remove("hidden");
+    }
+
+    function toggleAsgTypeFields() {
+      const type = document.getElementById("asgTypeInput").value;
+      document.getElementById("asgQuizBuilderWrap").classList.toggle("hidden", type !== "quiz");
+      document.getElementById("asgExternalUrlWrap").classList.toggle("hidden", type !== "external_scan");
+    }
+
+    function addQuestionEditorBlock(data = null) {
+      const list = document.getElementById("questionsEditorList");
+      const uid = GitHubDB.generateId("q");
+      const qText = data ? data.q : "";
+      const opts = data && Array.isArray(data.options) ? data.options : ["", "", "", ""];
+      const correct = data ? Number(data.correct || 0) : 0;
+      const letters = ["A", "B", "C", "D"];
+
+      const div = document.createElement("div");
+      div.className = "q-editor-item rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2.5";
+      div.innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-blue-700 q-num-label">Câu hỏi</span>
+          <button type="button" onclick="this.closest('.q-editor-item').remove(); renumberQuestionEditors()" class="text-xs text-rose-600 hover:underline font-semibold">Xóa câu này</button>
+        </div>
+        <textarea rows="2" class="q-text-input w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white" placeholder="Nhập nội dung câu hỏi (VD: Tính $\\int_0^1 x^2 dx$)...">${GitHubDB.escapeHtml(qText)}</textarea>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          ${letters.map((L, idx) => `
+            <div class="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">
+              <input type="radio" name="correct_${uid}" value="${idx}" ${correct === idx ? "checked" : ""} title="Chọn làm đáp án đúng" />
+              <span class="text-xs font-bold text-slate-600">${L}.</span>
+              <input type="text" class="q-opt-input flex-1 text-xs outline-none" value="${GitHubDB.escapeHtml(opts[idx] || "")}" placeholder="Đáp án ${L}" />
+            </div>
+          `).join("")}
+        </div>
+      `;
+      list.appendChild(div);
+      renumberQuestionEditors();
+    }
+
+    function renumberQuestionEditors() {
+      document.querySelectorAll("#questionsEditorList .q-num-label").forEach((el, i) => {
+        el.textContent = `Câu ${i + 1}`;
+      });
+    }
+
+    async function saveAssignmentForm() {
+      const id = document.getElementById("editAsgId").value;
+      const title = document.getElementById("asgTitleInput").value.trim();
+      const type = document.getElementById("asgTypeInput").value;
+      const maxScore = parseFloat(document.getElementById("asgMaxScoreInput").value) || 10;
+      const dueDate = document.getElementById("asgDueDateInput").value;
+      const description = document.getElementById("asgDescInput").value.trim();
+      const externalUrl = document.getElementById("asgExternalUrlInput").value.trim();
+      const classes = Array.from(document.querySelectorAll(".asg-cls-cb:checked")).map(cb => cb.value);
+
+      if (!title) return toast("Vui lòng nhập tiêu đề đề bài!", "warn");
+
+      const questions = [];
+      if (type === "quiz") {
+        document.querySelectorAll("#questionsEditorList .q-editor-item").forEach(block => {
+          const q = block.querySelector(".q-text-input").value.trim();
+          const options = Array.from(block.querySelectorAll(".q-opt-input")).map(inp => inp.value.trim());
+          const checkedRadio = block.querySelector("input[type='radio']:checked");
+          const correct = checkedRadio ? Number(checkedRadio.value) : 0;
+          if (q) questions.push({ q, options, correct });
+        });
+        if (!questions.length) return toast("Đề trắc nghiệm cần ít nhất 1 câu hỏi!", "warn");
+      }
+
+      const next = [...ADMIN.assignments];
+      if (id) {
+        const idx = next.findIndex(a => a.id === id);
+        if (idx >= 0) {
+          next[idx] = { ...next[idx], title, type, classes, maxScore, dueDate, description, externalUrl, questions };
+        }
+      } else {
+        next.unshift({
+          id: GitHubDB.generateId("asg"),
+          title,
+          type,
+          classes,
+          maxScore,
+          dueDate,
+          status: "active",
+          description,
+          externalUrl,
+          questions,
+          createdAt: new Date().toISOString()
+        });
+      }
+
+      try {
+        const res = await GitHubDB.writeJson("data/assignments.json", next, `Lưu đề bài: ${title}`);
+        ADMIN.assignments = res.data;
+        closeModal("assignmentModal");
+        renderAllViews();
+        toast(res.message, "success");
+      } catch (err) {
+        toast("Lỗi lưu đề bài lên GitHub: " + err.message, "error");
+      }
+    }
+
+    async function toggleAssignmentStatus(id) {
+      const next = ADMIN.assignments.map(a =>
+        a.id === id ? { ...a, status: a.status === "closed" ? "active" : "closed" } : a
+      );
+      try {
+        const res = await GitHubDB.writeJson("data/assignments.json", next, "Đổi trạng thái bài tập");
+        ADMIN.assignments = res.data;
+        renderAllViews();
+        toast(res.message, "success");
+      } catch (err) {
+        toast("Lỗi cập nhật trạng thái: " + err.message, "error");
+      }
+    }
+
+    async function deleteAssignment(id) {
+      const asg = ADMIN.assignments.find(a => a.id === id);
+      if (!asg) return;
+      if (!confirm(`Xóa đề bài "${asg.title}" khỏi GitHub?`)) return;
+      const next = ADMIN.assignments.filter(a => a.id !== id);
+      try {
+        const res = await GitHubDB.writeJson("data/assignments.json", next, `Xóa đề bài: ${asg.title}`);
+        ADMIN.assignments = res.data;
+        renderAllViews();
+        toast(res.message, "success");
+      } catch (err) {
+        toast("Lỗi xóa đề bài: " + err.message, "error");
+      }
+    }
+
+    function openShareModal(asgId) {
+      ADMIN.shareAsgId = asgId;
+      const asg = ADMIN.assignments.find(a => a.id === asgId);
+      document.getElementById("shareAsgTitle").textContent = asg ? asg.title : "";
+      document.getElementById("shareModal").classList.remove("hidden");
+      regenerateShareLink();
+    }
+
+    function regenerateShareLink() {
+      const includeToken = document.getElementById("shareIncludeToken").checked;
+      const url = GitHubDB.buildStudentShareUrl(ADMIN.shareAsgId, includeToken);
+      document.getElementById("shareLinkInput").value = url;
+      const qrBox = document.getElementById("shareQrBox");
+      qrBox.innerHTML = "";
+      if (typeof QRCode !== "undefined") {
+        new QRCode(qrBox, { text: url, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.L });
+      }
+    }
+
+    function copyShareLink() {
+      const inp = document.getElementById("shareLinkInput");
+      inp.select();
+      navigator.clipboard.writeText(inp.value).then(() => toast("Đã sao chép link giao bài!", "success"));
+    }
+
+    // ==================== TAB 5: GITHUB SETTINGS ====================
+    function fillSettingsForm() {
+      const cfg = GitHubDB.getConfig();
+      document.getElementById("cfgOwner").value = cfg.owner || "";
+      document.getElementById("cfgRepo").value = cfg.repo || "";
+      document.getElementById("cfgBranch").value = cfg.branch || "main";
+      document.getElementById("cfgToken").value = cfg.token || "";
+      document.getElementById("cfgPin").value = cfg.adminPin || "123456";
+      document.getElementById("cfgAppName").value = cfg.appName || "EduSync GitHub — Giao Bài & Chấm Điểm";
+    }
+
+    async function saveAndTestGitHubConfig() {
+      const cfg = GitHubDB.saveConfig({
+        owner: document.getElementById("cfgOwner").value,
+        repo: document.getElementById("cfgRepo").value,
+        branch: document.getElementById("cfgBranch").value || "main",
+        token: document.getElementById("cfgToken").value,
+        adminPin: document.getElementById("cfgPin").value || "123456",
+        appName: document.getElementById("cfgAppName").value
+      });
+      updateHeaderBadge();
+      const box = document.getElementById("ghTestResultBox");
+      box.classList.remove("hidden");
+      box.className = "rounded-xl p-3.5 text-xs font-medium bg-blue-50 text-blue-800 border border-blue-200";
+      box.textContent = "Đang kiểm tra kết nối tới GitHub API...";
+
+      const res = await GitHubDB.testConnection(cfg);
+      if (res.ok) {
+        box.className = "rounded-xl p-3.5 text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200";
+        box.textContent = "✅ " + res.message;
+        await reloadAllFromGitHub();
+      } else {
+        box.className = "rounded-xl p-3.5 text-xs font-medium bg-rose-50 text-rose-800 border border-rose-200";
+        box.textContent = "❌ " + res.message;
+      }
+    }
+
+    async function initGitHubDataFiles() {
+      if (!GitHubDB.canWriteToGitHub()) {
+        return toast("Hãy nhập đầy đủ Owner, Repo và GitHub Token rồi Lưu trước!", "warn");
+      }
+      try {
+        await GitHubDB.writeJson("data/classes.json", ADMIN.classes, "Đồng bộ danh sách lớp");
+        await GitHubDB.writeJson("data/students.json", ADMIN.students, "Đồng bộ danh sách học sinh");
+        await GitHubDB.writeJson("data/assignments.json", ADMIN.assignments, "Đồng bộ kho đề bài");
+        await GitHubDB.writeJson("data/scores.json", ADMIN.scores, "Đồng bộ bảng điểm");
+        toast("Đã đồng bộ toàn bộ 4 file dữ liệu lên thư mục data/ trên GitHub!", "success");
+      } catch (err) {
+        toast("Lỗi khởi tạo/đồng bộ GitHub: " + err.message, "error");
+      }
+    }
+
+    function downloadConfigJsFile() {
+      const cfg = GitHubDB.getConfig();
+      const content = `window.APP_CONFIG = {\n` +
+        `  appName: ${JSON.stringify(cfg.appName)},\n` +
+        `  owner: ${JSON.stringify(cfg.owner)},\n` +
+        `  repo: ${JSON.stringify(cfg.repo)},\n` +
+        `  branch: ${JSON.stringify(cfg.branch || "main")},\n` +
+        `  token: "", // Luôn để trống khi đẩy lên GitHub Public\n` +
+        `  adminPin: ${JSON.stringify(cfg.adminPin || "123456")}\n` +
+        `};\n`;
+      const blob = new Blob([content], { type: "application/javascript;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "config.js";
+      a.click();
+      URL.revokeObjectURL(a.href);
+      toast("Đã tải file config.js (đã loại bỏ Token để an toàn khi đẩy lên GitHub)!", "success");
+    }
+
+    // ==================== INIT ====================
+    window.addEventListener("DOMContentLoaded", () => {
+      checkPinGate();
+      fillSettingsForm();
+      reloadAllFromGitHub();
+    });
+  </script>
+</body>
+</html>

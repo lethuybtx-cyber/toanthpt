@@ -1,0 +1,75 @@
+[
+  {
+    "id": "asg_001",
+    "title": "Kiểm tra nhanh: Vectơ và Các phép toán",
+    "type": "quiz",
+    "classes": [
+      "10A1",
+      "10A2"
+    ],
+    "maxScore": 10,
+    "dueDate": "2026-12-25",
+    "status": "active",
+    "description": "Hoàn thành 4 câu trắc nghiệm bên dưới. Hệ thống tự chấm điểm và gửi kết quả về kho GitHub.",
+    "externalUrl": "",
+    "questions": [
+      {
+        "q": "Cho hình bình hành $ABCD$. Tổng $\\vec{AB} + \\vec{AD}$ bằng vectơ nào sau đây?",
+        "options": [
+          "$\\vec{AC}$",
+          "$\\vec{BD}$",
+          "$\\vec{CA}$",
+          "$\\vec{DB}$"
+        ],
+        "correct": 0
+      },
+      {
+        "q": "Với ba điểm bất kỳ $A, B, C$, đẳng thức nào sau đây luôn đúng?",
+        "options": [
+          "$\\vec{AB} + \\vec{BC} = \\vec{CA}$",
+          "$\\vec{AB} + \\vec{BC} = \\vec{AC}$",
+          "$\\vec{AB} - \\vec{AC} = \\vec{BC}$",
+          "$\\vec{AB} + \\vec{AC} = \\vec{BC}$"
+        ],
+        "correct": 1
+      },
+      {
+        "q": "Cho $M$ là trung điểm của đoạn thẳng $AB$. Khẳng định nào sau đây đúng?",
+        "options": [
+          "$\\vec{MA} + \\vec{MB} = \\vec{0}$",
+          "$\\vec{MA} = \\vec{MB}$",
+          "$\\vec{AM} + \\vec{BM} = \\vec{AB}$",
+          "$\\vec{MA} - \\vec{MB} = \\vec{0}$"
+        ],
+        "correct": 0
+      },
+      {
+        "q": "Cho tam giác đều $ABC$ cạnh $a$. Độ dài của vectơ $\\vec{AB} - \\vec{AC}$ bằng bao nhiêu?",
+        "options": [
+          "$0$",
+          "$2a$",
+          "$a$",
+          "$a\\sqrt{3}$"
+        ],
+        "correct": 2
+      }
+    ],
+    "createdAt": "2026-12-11T07:00:00Z"
+  },
+  {
+    "id": "asg_002",
+    "title": "Bài tập tương tác / Quét màn hình nộp điểm",
+    "type": "external_scan",
+    "classes": [
+      "10A1",
+      "10A2"
+    ],
+    "maxScore": 10,
+    "dueDate": "2026-12-30",
+    "status": "active",
+    "description": "Học sinh làm bài trên ứng dụng hoặc trang web bài tập, sau đó chụp/quét màn hình hiển thị điểm số để AI OCR đọc điểm và gửi về hệ thống.",
+    "externalUrl": "https://www.geogebra.org/",
+    "questions": [],
+    "createdAt": "2026-12-11T07:05:00Z"
+  }
+]

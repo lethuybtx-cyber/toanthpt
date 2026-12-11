@@ -1,0 +1,44 @@
+[
+  {
+    "id": "st_01",
+    "code": "HS001",
+    "name": "Nguyễn Minh Anh",
+    "className": "10A1",
+    "note": ""
+  },
+  {
+    "id": "st_02",
+    "code": "HS002",
+    "name": "Trần Quốc Bảo",
+    "className": "10A1",
+    "note": ""
+  },
+  {
+    "id": "st_03",
+    "code": "HS003",
+    "name": "Lê Hoàng Gia Hân",
+    "className": "10A1",
+    "note": ""
+  },
+  {
+    "id": "st_04",
+    "code": "HS004",
+    "name": "Phạm Đức Huy",
+    "className": "10A1",
+    "note": ""
+  },
+  {
+    "id": "st_05",
+    "code": "HS005",
+    "name": "Võ Thị Thanh Trúc",
+    "className": "10A2",
+    "note": ""
+  },
+  {
+    "id": "st_06",
+    "code": "HS006",
+    "name": "Đặng Minh Khôi",
+    "className": "10A2",
+    "note": ""
+  }
+]

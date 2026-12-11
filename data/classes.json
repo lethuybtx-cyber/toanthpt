@@ -1,0 +1,18 @@
+[
+  {
+    "id": "cls_10a1",
+    "name": "10A1",
+    "grade": "10",
+    "schoolYear": "2026-2027",
+    "note": "Lớp Toán nâng cao",
+    "createdAt": "2026-12-11T07:00:00Z"
+  },
+  {
+    "id": "cls_10a2",
+    "name": "10A2",
+    "grade": "10",
+    "schoolYear": "2026-2027",
+    "note": "Lớp cơ bản",
+    "createdAt": "2026-12-11T07:00:00Z"
+  }
+]
